@@ -1,0 +1,22 @@
+* Sample-and-hold: switch + hold capacitor + unity-gain buffer, fs = 20 kHz
+.model SW1 SW(Ron=50 Roff=1e9 Vt=2.5 Vh=0.1)
+VIN in 0 SIN(0 1 {fin})
+VCLK clk 0 PULSE(0 5 0 10n 10n 12.5u 50u)
+EBUF inb 0 in 0 1
+RS inb sw 10
+S1 sw hold clk 0 SW1
+CH hold 0 1n
+EOUT out 0 hold 0 1
+.control
+alter VIN sin = [ 0 1 1k ]
+tran 0.2u 2m
+linearize
+wrdata sh_1k.txt v(in) v(out) v(clk)
+reset
+alter VIN sin = [ 0 1 19k ]
+tran 0.2u 2m
+linearize
+wrdata sh_19k.txt v(in) v(out) v(clk)
+.endc
+.param fin=1k
+.end

@@ -1,0 +1,988 @@
+% IEEE Transactions/Journal format (IEEEtran class)
+\documentclass[12pt,journal,a4paper]{IEEEtran}
+% Course rules: A4, 12 pt, 2.5 cm margins, at least 25 pages
+\usepackage[a4paper,margin=2.5cm,columnsep=0.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,graphicx,array,cite,url,microtype,flushend}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Bandwidth and Information Theory: Nyquist Sampling, Shannon Capacity and Related Circuits},pdfauthor={Zübeyir Şamil Keskin, Cemile Eda Kaya, Ahmet Üzülmez}}
+\graphicspath{{figures/}}
+\newcommand{\passthrough}[1]{#1}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.7}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{totalnumber}{4}
+\linespread{1.1}\selectfont
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\scriptsize,columns=fullflexible,keepspaces=true,breaklines=true,breakatwhitespace=false,showstringspaces=false,upquote=true,
+ postbreak=\mbox{$\hookrightarrow$\space},frame=none,aboveskip=4pt,belowskip=8pt,extendedchars=true,literate={Ω}{{$\Omega$}}1}
+\usepackage{textcomp}
+\begin{document}
+\title{Bandwidth and Information Theory: Nyquist Sampling, Shannon Capacity and Related Circuits}
+\author{Zübeyir Şamil~Keskin, Cemile Eda~Kaya, and Ahmet~Üzülmez%
+\thanks{This work was prepared as the end-of-term project (Topic 6) of the course EEE419 Communication Electronics, instructed by Mehmet Karakaya.}%
+\thanks{The authors are with the Department of Electrical and Electronics Engineering, Faculty of Engineering, Gazi University, Ankara, Türkiye (student numbers: Z. Ş. Keskin, 23111010027; C. E. Kaya, 23111010075; A. Üzülmez, 22111012010).}%
+\thanks{The simulation code and the circuit netlists are given in Appendices A--C.}}
+\markboth{EEE419 Communication Electronics, End-of-Term Project, Topic 6, December 2026}{Keskin \MakeLowercase{\textit{et al.}}: Bandwidth and Information Theory}
+\maketitle
+\begin{abstract}
+Bandwidth and signal power are the two scarce resources of every communication link. This paper studies the two classical results that quantify them, the Nyquist sampling theorem and the Shannon–Hartley capacity theorem, together with the circuits that allow practical systems to approach both limits. The theory covers bandwidth definitions, aliasing and reconstruction, signalling without intersymbol interference, entropy, mutual information, the bandwidth–power trade-off and the Shannon limit of $-$1.59~dB. The circuit part treats a fifth-order Sallen–Key Butterworth anti-aliasing filter, a sample-and-hold circuit, quantization, oversampling and the receiver noise budget. The results are verified by Python and ngspice simulations. Uncoded BPSK, QPSK and 16-QAM operate 7.7–9.6~dB from the Shannon limit at a bit error probability of 10$^{-5}$, whereas a finite QAM constellation alone costs only 0.2–1.4~dB when ideal coding is assumed. The filter reduces the alias of a 30~kHz tone by 17.8~dB, a first-order sigma-delta modulator reaches a signal-to-quantization-noise ratio of 76.9~dB with a one-bit quantizer at an oversampling ratio of 512, and a low-noise amplifier more than doubles the capacity of an example 20~MHz receiver at $-$90~dBm. The role of these limits in telephony, digital audio, Wi-Fi, 5G and deep-space links is also discussed.
+\end{abstract}
+\begin{IEEEkeywords}
+Aliasing, anti-aliasing filter, bandwidth, bandwidth--power trade-off, Nyquist sampling theorem, sample-and-hold, Shannon capacity.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+\subsection{Significance of the Topic}
+
+\IEEEPARstart{A}{} communication system exists to move information from a source to a destination through a physical medium: a pair of copper wires, a coaxial cable, an optical fibre or free space. Whatever the medium, two physical properties decide how much information it can carry. The first is \emph{bandwidth}, the range of frequencies the channel passes with acceptable attenuation and distortion. The second is the \emph{signal-to-noise ratio} (SNR), the ratio of the received signal power to the power of the unavoidable random noise that is added along the way. Bandwidth is a regulated and expensive resource: radio spectrum is allocated by national and international bodies, and operators pay large sums for licences of a few tens of megahertz. Power is limited by battery capacity, heat dissipation, safety rules on radiated fields and, in satellite and deep-space links, by the size of the solar panels. Designing a communication system is therefore always an exercise in spending these two resources wisely.
+
+Communication electronics, the subject of this course, deals with the circuits that generate, modulate, amplify, filter, sample and detect signals \cite{r1}. Each of these circuits occupies bandwidth and either adds noise or must work against it. Without a clear picture of the theoretical limits it is impossible to judge whether a design is good. For example, a modem engineer who obtains 30~kbit/s over a telephone line would like to know whether a better circuit could reach 300~kbit/s, or whether the line itself forbids it. Information theory answers this question: a voice-band telephone channel with a bandwidth of about 3.1~kHz and an SNR of 30~dB has a capacity of roughly 31~kbit/s, so no modem, however clever, can transmit reliably above this rate over such a channel \cite{r2,r3}. The 33.6~kbit/s of the V.34 modem standard is possible only on better lines: in the same 3.1~kHz bandwidth it requires an SNR of at least 32.6~dB.
+
+Two results lie at the centre of this topic. The \emph{Nyquist sampling theorem} links continuous-time signals to discrete-time sequences and underlies every analog-to-digital converter (ADC), digital audio system and software-defined radio. The \emph{Shannon--Hartley capacity theorem} gives the maximum error-free bit rate of a band-limited channel with Gaussian noise and therefore sets the benchmark against which every modulation and coding scheme is measured \cite{r2,r4}. Together they explain why digital audio is sampled at 44.1~kHz or 48~kHz, why a mobile phone switches from 64-QAM to QPSK when the user walks away from the base station, and why a space probe at the edge of the solar system can still send data back with only a few watts of transmitter power.
+
+\subsection{Historical Background}
+
+The quantitative study of bandwidth began with telegraphy. In 1928 Harry Nyquist showed that a channel of bandwidth \(B\) can carry at most \(2B\) independent pulses per second without mutual interference, a figure now called the \emph{Nyquist rate} \cite{r5}. In the same year Ralph Hartley proposed measuring information by the logarithm of the number of distinguishable messages and concluded that the amount of information that can be sent is proportional to the product of bandwidth and transmission time \cite{r6}. Neither of them, however, included noise in a quantitative way: in their models the number of distinguishable levels was set by the precision of the receiver rather than by random disturbances.
+
+The decisive step came in 1948, when Claude E. Shannon published ``A Mathematical Theory of Communication'' \cite{r2}. Shannon defined information in terms of probability, introduced entropy as its measure, and proved that every noisy channel has a \emph{capacity}: a rate below which information can be transmitted with an error probability as small as desired, and above which reliable transmission is impossible. In a companion paper he gave the famous formula \(C = B\log_{2}(1 + S/N)\) for the band-limited Gaussian channel and presented the sampling theorem in its modern form \cite{r4}. The sampling theorem had been found independently by several researchers, including Whittaker, Kotelnikov and Nyquist himself, so it is often called the Whittaker--Kotelnikov--Shannon theorem \cite{r7,r8}.
+
+For decades after 1948 the capacity limit remained a distant target. Practical systems operated 6--10~dB away from it. In 1993 Berrou, Glavieux and Thitimajshima introduced turbo codes, which came within about 0.5~dB of the limit \cite{r9}, and shortly afterwards the low-density parity-check (LDPC) codes that Gallager had proposed in 1962 were rediscovered and shown to perform equally well \cite{r10,r11}. In 2009 Arıkan introduced polar codes, the first family proven to achieve capacity with practical complexity \cite{r12}. Today LDPC and polar codes are used in Wi-Fi, digital television broadcasting and 5G mobile networks, so Shannon's limit is no longer a theoretical curiosity but a practical engineering target.
+
+\subsection{Aim and Scope}
+
+The aim of this paper is to study bandwidth and information theory at the level of theory, circuits and simulation. The paper covers the following subjects:
+\begin{itemize}
+\item the definitions of bandwidth used in engineering practice and the reasons why a single definition is not enough;
+\item the Nyquist sampling theorem, the Nyquist rate, aliasing and the reconstruction of a signal from its samples;
+\item the Nyquist criterion for zero intersymbol interference and the minimum bandwidth needed to send a given symbol rate;
+\item the measure of information, entropy and channel capacity, leading to the Shannon--Hartley law \(C = B\log_{2}(1 + \mathrm{SNR})\);
+\item the bandwidth--power trade-off, the limiting capacity for infinite bandwidth and the Shannon limit of \(- 1.59\) dB;
+\item the circuits that implement sampling: anti-aliasing filters, sample-and-hold circuits, ADCs and DACs;
+\item the role of these limits in present-day systems such as telephony, digital audio, Wi-Fi, 5G and satellite links.
+\end{itemize}
+
+Fig.~1 shows where these subjects appear in a complete digital communication link. On the transmitter side, the analog source is band-limited by an anti-aliasing filter, sampled by a sample-and-hold circuit and quantized into bits; the sampling theorem governs this chain. The bits are then protected by a channel code and mapped onto a waveform by the modulator. The channel, characterized by its bandwidth \(B\) and its noise spectral density \(N_{0}\), is where Shannon's capacity theorem applies. The receiver reverses these operations and finally reconstructs the analog waveform with a DAC followed by a reconstruction filter.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_block_diagram.png}
+\caption{Block diagram of a digital communication system. The sampling theorem governs the source side and the capacity theorem governs the channel.}
+\label{fig1}
+\end{figure}
+
+The rest of the paper is organized as follows. Section~II develops the theory: bandwidth definitions, sampling and reconstruction, Nyquist signalling, information measures, the Shannon--Hartley law and the bandwidth--power trade-off, each followed by simulation results. Section~III analyses the circuits and system structures, with ngspice simulations of an anti-aliasing filter and a sample-and-hold circuit. Section~IV discusses current applications, and Section~V summarizes the conclusions. The simulation code and the netlists are given in the appendices.
+
+\section{Theoretical Background}
+
+\subsection{Bandwidth of a Signal}
+
+The Fourier transform of a signal \(x(t)\),
+\begin{equation}
+X(f) = \int_{- \infty}^{\infty}x(t)\, e^{- j2\pi ft}\, dt
+\end{equation}
+describes how its energy is distributed over frequency. For a power signal the corresponding quantity is the power spectral density (PSD) \(S_{x}(f)\). A signal is called \emph{strictly band-limited} to \(W\) hertz if \(X(f) = 0\) for \(|f| > W\). A fundamental property of the Fourier transform is that a signal cannot be both time-limited and strictly band-limited: a pulse of finite duration always has a spectrum that extends to infinite frequency, although it decays \cite{r3,r13}. Since every real message has a beginning and an end, no physical signal is strictly band-limited, and engineers need practical definitions that say where ``most'' of the spectrum lies. The most common definitions are the following \cite{r14,r15}:
+\begin{itemize}
+\item \textbf{Half-power (3~dB) bandwidth:} the frequency range over which the PSD stays within 3~dB of its peak value.
+\item \textbf{Null-to-null bandwidth:} the width of the main spectral lobe, measured between the first zeros of the PSD. For a baseband signal only the positive-frequency part is counted.
+\item \textbf{Equivalent noise bandwidth:} the width \(B_{N}\) of a rectangular spectrum that has the same peak value and the same total power as the actual PSD, \(B_{N} = \frac{1}{S_{x}\left( f_{0} \right)}\int_{0}^{\infty}S_{x}(f)\, df\).
+\item \textbf{Fractional power-containment bandwidth:} the band that contains a given fraction of the total power, typically 90~\% or 99~\%. This definition is used by spectrum regulators, because the power outside the band directly measures interference to neighbouring channels.
+\item \textbf{Bounded PSD bandwidth:} the band outside which the PSD is below a specified level, for example 50~dB below the peak. Regulatory spectral masks are defined in this way.
+\end{itemize}
+
+As an example, consider a random binary sequence of rectangular pulses of duration \(T\) and amplitude \(\pm A\). Its PSD is
+\begin{equation}
+\mbox{\small$\displaystyle
+S(f)=A^{2}T\,\mathrm{sinc}^{2}(fT),\quad \mathrm{sinc}(x)=\frac{\sin(\pi x)}{\pi x}
+$}
+\end{equation}
+
+The different bandwidths of this spectrum were computed numerically and are listed in Table~I; the spectrum itself is plotted in Fig.~2. The table shows how strongly the answer depends on the definition: the 99~\% containment bandwidth is more than twenty times the 3~dB bandwidth, because the sidelobes of \({\operatorname{sinc}}^{2}\) decay only as \(1/f^{2}\). This slow decay is the reason why practical systems shape their pulses (Section~II-E) instead of using rectangular ones.
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Bandwidths of a rectangular pulse train (\(T\) = pulse duration), computed numerically from (2)}
+\label{tabI}
+\centering\scriptsize
+\begin{tabular}{@{}lcc@{}}
+\hline\hline
+Definition & Bandwidth & Example for \(T = 1\ \mu\)s \\
+\hline
+Half-power (3~dB) & \(0.443/T\) & 443~kHz \\
+Equivalent noise bandwidth & \(0.5/T\) & 500~kHz \\
+90~\% power containment & \(0.847/T\) & 847~kHz \\
+Null-to-null (first zero) & \(1/T\) & 1~MHz \\
+99~\% power containment & \(10.2/T\) & 10.2~MHz \\
+\hline\hline
+\end{tabular}
+\end{table}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_bandwidth_defs.png}
+\caption{Normalized PSD of a rectangular pulse train with the half-power and null-to-null bandwidths marked.}
+\label{fig2}
+\end{figure}
+
+The bandwidth of a \emph{channel} is defined in the same spirit: it is the range of frequencies over which the channel's frequency response \(H(f)\) is approximately flat in magnitude and linear in phase. A voice-grade telephone line, for example, passes roughly 300--3400~Hz, a Wi-Fi channel occupies 20, 40, 80 or 160~MHz, and a satellite transponder may provide 36~MHz or more. The central question of this paper is how many bits per second can be carried through such a band.
+
+\subsection{The Nyquist Sampling Theorem}
+
+\subsubsection{Statement} \textbf{Sampling theorem.} A signal \(x(t)\) that is strictly band-limited to \(W\) hertz is completely determined by its samples \(x\left( nT_{s} \right)\) taken at uniform intervals \(T_{s}\), provided that the sampling rate satisfies
+\begin{equation}
+f_{s} = \frac{1}{T_{s}} \geq 2W
+\end{equation}
+
+The minimum rate \(f_{s} = 2W\) is called the \emph{Nyquist rate}, and the corresponding interval \(T_{s} = 1/(2W)\) is the \emph{Nyquist interval}. Half the sampling rate, \(f_{s}/2\), is called the \emph{Nyquist frequency} or \emph{folding frequency} \cite{r4,r16}. The equality \(f_{s} = 2W\) is a limiting case: it is not sufficient if the signal contains a sinusoid at exactly \(W\) hertz, because the samples of \(\sin(2\pi Wt)\) taken at \(2W\) samples per second can all fall on its zero crossings. Practical systems therefore always use \(f_{s} > 2W\).
+
+\subsubsection{Derivation in the frequency domain} Ideal (impulse) sampling can be modelled as multiplication of \(x(t)\) by a periodic train of Dirac impulses:
+\begin{equation}
+\begin{aligned}
+x_{s}(t)&=x(t)\sum_{n=-\infty}^{\infty}\delta(t-nT_{s}) \\
+&=\sum_{n=-\infty}^{\infty}x(nT_{s})\,\delta(t-nT_{s})
+\end{aligned}
+\end{equation}
+
+The impulse train is periodic with period \(T_{s}\), so it can be expanded in a Fourier series whose coefficients are all equal to \(1/T_{s}\):
+\begin{equation}
+\sum_{n = - \infty}^{\infty}\delta\left( t - nT_{s} \right) = \frac{1}{T_{s}}\sum_{k = - \infty}^{\infty}e^{j2\pi kf_{s}t}
+\end{equation}
+
+Substituting (5) into (4) and using the frequency-shift property \(x(t)e^{j2\pi kf_{s}t} \leftrightarrow X\left( f - kf_{s} \right)\) gives the spectrum of the sampled signal:
+\begin{equation}
+X_{s}(f) = f_{s}\sum_{k = - \infty}^{\infty}X\left( f - kf_{s} \right)
+\end{equation}
+
+Equation (6) is the key result: sampling in time makes the spectrum periodic in frequency. The sampled spectrum consists of the original spectrum \(X(f)\) plus copies (\emph{images} or \emph{replicas}) shifted to every multiple of the sampling frequency. If \(X(f)\) occupies \(- W \leq f \leq W\), the replica centred at \(f_{s}\) occupies \(f_{s} - W \leq f \leq f_{s} + W\). The replicas do not overlap if
+\begin{equation}
+f_{s} - W \geq W\quad \Leftrightarrow \quad f_{s} \geq 2W
+\end{equation}
+which is exactly the condition (3). When it holds, the original spectrum can be separated from its replicas by a low-pass filter, and therefore no information has been lost.
+
+\subsubsection{Ideal reconstruction} Suppose \(f_{s} \geq 2W\) and the sampled signal is passed through an ideal low-pass filter with gain \(T_{s}\) and cut-off frequency \(f_{c}\) chosen such that \(W \leq f_{c} \leq f_{s} - W\). Choosing \(f_{c} = f_{s}/2\), the filter's impulse response is
+\begin{equation}
+h(t) = T_{s} \cdot 2f_{c}\, \operatorname{sinc}\left( 2f_{c}t \right) = \operatorname{sinc}\left( \frac{t}{T_{s}} \right)
+\end{equation}
+and the output is the convolution of \(x_{s}(t)\) with \(h(t)\). Since \(x_{s}(t)\) is a train of weighted impulses, the convolution reduces to a sum of shifted sinc functions:
+\begin{equation}
+x(t) = \sum_{n = - \infty}^{\infty}x\left( nT_{s} \right)\, \operatorname{sinc}\left( \frac{t - nT_{s}}{T_{s}} \right)
+\end{equation}
+
+Equation (9) is the \emph{Whittaker--Shannon interpolation formula}. Each sample contributes a sinc pulse centred on its own sampling instant; every sinc is equal to one at its own instant and zero at all other sampling instants, so the samples are reproduced exactly, and between the samples the sum of the overlapping sinc tails fills in the original waveform \cite{r7,r8}.
+
+\subsection{Aliasing and Practical Sampling}
+
+\subsubsection{Aliasing} If \(f_{s} < 2W\), the replicas in (6) overlap and the spectral components above \(f_{s}/2\) fold back into the band \(0 \leq f \leq f_{s}/2\). This effect is called \emph{aliasing}, because a high-frequency component appears under the ``alias'' of a lower frequency. A sinusoid of frequency \(f_{0}\) sampled at \(f_{s}\) produces exactly the same samples as a sinusoid of frequency
+\begin{equation}
+f_{a}=\left|f_{0}-kf_{s}\right|,\quad k=\mathrm{round}\left(\frac{f_{0}}{f_{s}}\right)
+\end{equation}
+which always lies in \(0 \leq f_{a} \leq f_{s}/2\). Once aliasing has occurred, it cannot be undone: the receiver has no way to tell whether a component at \(f_{a}\) was originally at \(f_{a}\) or at \(f_{0}\). For this reason every practical ADC is preceded by an \emph{anti-aliasing filter} that removes all components above \(f_{s}/2\) before sampling. Note that aliasing affects not only the wanted signal but also noise and interference outside the band; without an anti-aliasing filter, wide-band noise folds into the baseband and degrades the SNR.
+
+\subsubsection{Non-ideal sampling and the aperture effect} Ideal impulses cannot be generated in practice. A real sampler takes a sample and holds it for a finite time, producing a staircase (flat-top) waveform. Flat-top sampling with hold time \(\tau\) is equivalent to ideal sampling followed by convolution with a rectangular pulse of width \(\tau\), so the spectrum becomes
+\begin{equation}
+\begin{aligned}
+X_{FT}(f)&=\tau\,\mathrm{sinc}(f\tau)\,e^{-j\pi f\tau} \\
+&\quad \times f_{s}\sum_{k}X(f-kf_{s})
+\end{aligned}
+\end{equation}
+
+The factor \(\operatorname{sinc}(f\tau)\) attenuates the high-frequency part of the baseband spectrum; this distortion is called the \emph{aperture effect}. For a zero-order hold, as used in most DACs, \(\tau = T_{s}\) and the attenuation at the band edge \(f = f_{s}/2\) is \(\operatorname{sinc}(0.5) = 2/\pi\), i.e.~\(- 3.92\) dB. It can be corrected by an equalizing filter with response \(1/\operatorname{sinc}\left( fT_{s} \right)\) or made negligible by oversampling \cite{r13,r17}.
+
+\subsubsection{Oversampling and the guard band} Real anti-aliasing filters cannot switch from full transmission to full rejection at a single frequency. A filter that passes the signal up to \(W\) needs a \emph{transition band} before its attenuation becomes large. Sampling somewhat above the Nyquist rate creates a \emph{guard band} between \(W\) and \(f_{s} - W\) that accommodates this transition. The compact disc format illustrates the idea: audio up to 20~kHz is sampled at 44.1~kHz, leaving a guard band from 20~kHz to 24.1~kHz in which the filter must achieve its rejection. The ratio \(f_{s}/(2W)\) is called the \emph{oversampling ratio}; modern sigma-delta converters use ratios of 64 or more, which allows a very simple analog filter and moves the sharp filtering into the digital domain.
+
+\subsubsection{Band-pass sampling} For a band-pass signal occupying \(f_{L} \leq f \leq f_{H}\) with bandwidth \(B = f_{H} - f_{L}\), the sampling rate does not need to be twice the highest frequency. The replicas do not overlap as long as \(f_{s}\) lies in one of the ranges
+\begin{equation}
+\begin{gathered}
+\frac{2f_{H}}{n}\leq f_{s}\leq\frac{2f_{L}}{n-1}, \\
+n=1,2,\ldots,\; n\leq\frac{f_{H}}{B}
+\end{gathered}
+\end{equation}
+where \(n\) is an integer, so a rate as low as \(2B\) is possible when \(f_{H}\) is an integer multiple of \(B\). This \emph{band-pass} or \emph{under-sampling} technique is used in digital radio receivers to sample an intermediate frequency directly, without a separate down-conversion mixer \cite{r16}.
+
+\subsection{Simulation Study: Sampling, Aliasing and Reconstruction}
+
+To verify the theory of Sections~II-B and II-C, a set of simulations was written in Python using NumPy and Matplotlib. The full code is given in Appendix~A.
+
+\subsubsection{Replicated spectra} Fig.~3 plots (6) for a signal with a triangular spectrum of bandwidth \(W\) at three sampling rates. At \(f_{s} = 3W\) the replicas are well separated and a guard band of width \(W\) appears between them. At the Nyquist rate \(f_{s} = 2W\) the replicas just touch; reconstruction would require an ideal ``brick-wall'' filter. At \(f_{s} = 1.4W\) the neighbouring replicas begin at \(f_{s} - W = 0.4W\), so the part of the spectrum below \(0.4W\) stays intact, but above this frequency the replicas overlap and their sum (red curve) no longer follows the original triangle. This region has been corrupted by aliasing, so the complete original spectrum cannot be recovered by any filter.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_sampled_spectra.png}
+\caption{Spectrum of an ideally sampled signal of bandwidth \(W\) for oversampling, Nyquist-rate sampling and undersampling.}
+\label{fig3}
+\end{figure}
+
+\subsubsection{Aliasing of a sinusoid} In the second experiment a 7~kHz cosine was sampled at \(f_{s} = 10\) kHz, which is below its Nyquist rate of 14~kHz. Equation (10) predicts an alias at \(|7 - 10| = 3\) kHz. Fig.~4 shows that the samples of the 7~kHz signal (dots) fall exactly on a 3~kHz cosine: from the samples alone, the two signals are indistinguishable.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_aliasing_time.png}
+\caption{A 7~kHz cosine sampled at 10~kHz. The samples coincide with those of a 3~kHz cosine.}
+\label{fig4}
+\end{figure}
+
+The upper panel of Fig.~5 shows the 1000-point FFT of the sampled sequences for input frequencies of 3, 7 and 13~kHz. All three produce a single spectral peak at exactly 3.000~kHz, in agreement with (10). The lower panel plots the apparent frequency as a function of the input frequency: the characteristic ``saw-tooth'' folding pattern shows that the input axis is folded back and forth at multiples of \(f_{s}/2 = 5\) kHz.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_aliasing_fft.png}
+\caption{Top: FFT of sequences obtained by sampling 3, 7 and 13~kHz tones at 10~kHz. Bottom: apparent (alias) frequency versus input frequency.}
+\label{fig5}
+\end{figure}
+
+\subsubsection{Reconstruction by sinc interpolation} The third experiment tests the interpolation formula (9). The test signal \(x(t) = \sin(2\pi t) + 0.5\cos(6\pi t + 0.4)\) has its highest frequency at \(W = 3\) Hz and was sampled at \(f_{s} = 8\) Hz, slightly above its Nyquist rate of 6~Hz. The reconstruction was computed by summing 97 shifted sinc pulses. Fig.~6 shows the original signal, the reconstruction and three of the individual sinc pulses (grey). The maximum reconstruction error in the interior of the interval was \(6.9 \times 10^{- 4}\), which is caused only by truncating the infinite sum in (9) to a finite number of terms. The simulation therefore confirms that a band-limited signal sampled above its Nyquist rate can be recovered from its samples.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_reconstruction.png}
+\caption{Reconstruction of a 3~Hz band-limited signal from samples taken at 8~Hz using the sinc interpolation formula (9).}
+\label{fig6}
+\end{figure}
+
+\subsection{Nyquist Signalling and Minimum Bandwidth}
+
+The sampling theorem has a dual form that applies to digital transmission. Suppose that symbols \(a_{n}\) are sent as pulses \(p(t)\) at a rate \(R_{s} = 1/T\) symbols per second, so that the received signal is \(y(t) = \sum_{n}^{}a_{n}\, p(t - nT)\). If the receiver samples \(y(t)\) at the instants \(t = kT\), the sample is
+\begin{equation}
+y(kT) = a_{k}\, p(0) + \sum_{n \neq k}^{}a_{n}\, p\left( (k - n)T \right)
+\end{equation}
+
+The second term is \emph{intersymbol interference} (ISI). It vanishes for every symbol sequence if and only if the pulse satisfies \(p(nT) = 0\) for all \(n \neq 0\). Nyquist showed that in the frequency domain this condition is equivalent to \cite{r5,r14}
+\begin{equation}
+\sum_{k = - \infty}^{\infty}P\left( f - \frac{k}{T} \right) = T\, p(0)\quad\text{for all }f
+\end{equation}
+i.e.~the replicas of the pulse spectrum, spaced \(1/T\) apart, must add up to a constant. If \(P(f)\) is band-limited to \(B < 1/(2T)\), the replicas leave gaps and (14) cannot be satisfied. Hence the minimum bandwidth required for ISI-free transmission at symbol rate \(R_{s}\) is
+\begin{equation}
+B_{\min}=\frac{R_{s}}{2}\quad\Leftrightarrow\quad R_{s,\max}=2B
+\end{equation}
+which is the \emph{Nyquist signalling rate}: a channel of bandwidth \(B\) can carry at most \(2B\) independent symbols per second. The pulse that reaches this limit is \(p(t) = \operatorname{sinc}(t/T)\), whose spectrum is a perfect rectangle. This ideal pulse is impractical because its tails decay only as \(1/t\), so a small timing error causes large ISI. Practical systems use the \emph{raised-cosine} family
+\begin{equation}
+\mbox{\footnotesize$\displaystyle
+\begin{gathered}
+P(f)=\begin{cases}T,&|f|\leq f_{1}\\ \frac{T}{2}\bigl[1+\cos\frac{\pi T(|f|-f_{1})}{\alpha}\bigr],&f_{1}<|f|\leq f_{2}\\0,&|f|>f_{2}\end{cases} \\
+f_{1}=\frac{1-\alpha}{2T},\quad f_{2}=\frac{1+\alpha}{2T}
+\end{gathered}
+$}
+\end{equation}
+where \(0 \leq \alpha \leq 1\) is the \emph{roll-off factor}. The occupied bandwidth becomes
+\begin{equation}
+B = \frac{(1 + \alpha)R_{s}}{2}
+\end{equation}
+so the excess bandwidth \(\alpha\) is the price paid for faster-decaying pulse tails. Fig.~7 shows the spectrum and the pulse shape for \(\alpha = 0\), 0.5 and 1. All the pulses are zero at every non-zero multiple of \(T\), so all of them are free of ISI, but the sidelobes become much smaller as \(\alpha\) increases. Typical roll-off factors are 0.22 in UMTS, 0.2--0.35 in DVB-S2 and 0.35 in many older satellite modems.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_raised_cosine.png}
+\caption{Raised-cosine spectrum (top) and pulse shape (bottom) for roll-off factors 0, 0.5 and 1. The pulses have zero crossings at all non-zero multiples of \(T\).}
+\label{fig7}
+\end{figure}
+
+If each symbol takes one of \(M\) distinguishable levels, it carries \(\log_{2}M\) bits. Combining this with (15) gives \emph{Nyquist's capacity formula for a noiseless channel}:
+\begin{equation}
+C_{\mathrm{Nyquist}} = 2B\log_{2}M\quad\text{bit/s}
+\end{equation}
+
+In (18), \(M\) is the number of amplitude levels of each real sample. According to (18) the bit rate could be increased without limit by using more levels. In a real channel, however, noise blurs the levels, and beyond a certain number they can no longer be distinguished. Determining how many levels noise allows is exactly the problem that Shannon solved, and it requires a precise measure of information.
+
+\subsection{Measure of Information and Entropy}
+
+\subsubsection{Self-information and entropy} Shannon defined the information conveyed by an event in terms of its probability: an unlikely event is more informative than a likely one. The \emph{self-information} of a symbol \(x_{i}\) that occurs with probability \(p_{i}\) is
+\begin{equation}
+I\left( x_{i} \right) = \log_{2}\frac{1}{p_{i}}\quad\text{bits}
+\end{equation}
+
+The logarithm makes information additive for independent events, and the base 2 gives the unit \emph{bit}. A discrete memoryless source that emits symbols from an alphabet of size \(K\) produces, on average,
+\begin{equation}
+H(X) = \sum_{i = 1}^{K}p_{i}\log_{2}\frac{1}{p_{i}}\quad\text{bits/symbol}
+\end{equation}
+which is the \emph{entropy} of the source \cite{r2,r18}. Entropy satisfies \(0 \leq H(X) \leq \log_{2}K\); it is zero when one symbol is certain and maximal when all \(K\) symbols are equally likely. Shannon's source coding theorem states that the output of the source can be represented with an average of \(H(X)\) bits per symbol, but not fewer, so entropy is the ultimate limit of lossless data compression. For a binary source with probabilities \(p\) and \(1 - p\), (20) becomes the \emph{binary entropy function}
+\begin{equation}
+H_{b}(p) = - p\log_{2}p - (1 - p)\log_{2}(1 - p)
+\end{equation}
+which is plotted in Fig.~8. It reaches its maximum of one bit at \(p = 0.5\).
+
+\subsubsection{Mutual information and channel capacity} A channel is described by the conditional probabilities \(P(y \mid x)\) of receiving output \(y\) when input \(x\) is sent. The amount of information that the output provides about the input is the \emph{mutual information}
+\begin{equation}
+\begin{aligned}
+I(X;Y)&=H(X)-H(X\mid Y) \\
+&=\sum_{x,y}P(x,y)\log_{2}\frac{P(x,y)}{P(x)P(y)}
+\end{aligned}
+\end{equation}
+where \(H(X \mid Y)\), the \emph{equivocation}, is the uncertainty about the input that remains after the output has been observed. The \emph{capacity} of the channel is the largest mutual information that can be obtained by choosing the input distribution:
+\begin{equation}
+C = \max_{P(x)}I(X;Y)\quad\text{bits per channel use}
+\end{equation}
+
+Shannon's \emph{channel coding theorem} gives this number its operational meaning \cite{r2,r18}: for any rate \(R < C\) there exist codes whose error probability can be made arbitrarily small by increasing the code length, while for \(R > C\) the error probability is bounded away from zero for every code. The theorem proves that such codes exist but does not show how to build them, which is why it took more than forty years to find practical codes that approach capacity.
+
+For the \emph{binary symmetric channel} (BSC), in which each bit is inverted with probability \(p\), the capacity is reached with equally likely inputs and equals
+\begin{equation}
+C_{\mathrm{BSC}} = 1 - H_{b}(p)
+\end{equation}
+
+As Fig.~8 shows, the capacity is one bit per use for a perfect channel (\(p = 0\)), falls to zero at \(p = 0.5\), where the output is independent of the input, and rises again for \(p > 0.5\), because a channel that inverts bits most of the time is as useful as one that rarely does: the receiver simply inverts its decisions.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_entropy.png}
+\caption{Binary entropy function \(H_{b}(p)\) and capacity of the binary symmetric channel \(1 - H_{b}(p)\).}
+\label{fig8}
+\end{figure}
+
+\subsection{The Shannon–Hartley Capacity Theorem}
+
+\subsubsection{Statement} Consider a channel of bandwidth \(B\) hertz, an average received signal power \(S\), and additive white Gaussian noise (AWGN) with a one-sided power spectral density \(N_{0}\), so that the noise power in the band is \(N = N_{0}B\). The capacity of this channel is
+\begin{equation}
+\begin{aligned}
+C&=B\log_{2}\left(1+\frac{S}{N}\right) \\
+&=B\log_{2}\left(1+\frac{S}{N_{0}B}\right)\;\text{bit/s}
+\end{aligned}
+\end{equation}
+
+This is the \emph{Shannon--Hartley law} \cite{r2,r4}. It states that, by suitable coding, information can be transmitted at any rate \(R < C\) with an arbitrarily small probability of error, and that no scheme can do so at \(R > C\).
+
+\subsubsection{Derivation} The derivation combines the sampling theorem with the information measures of Section~II-F. By (15) a signal of bandwidth \(B\) and duration \(T\) is described by \(2BT\) independent real samples. Each sample is a use of a discrete-time channel \(Y = X + Z\), in which \(Z\) is a Gaussian noise sample of variance \(\sigma_{Z}^{2} = N\) and the signal sample has power \(E\left\lbrack X^{2} \right\rbrack \leq S\). For continuous random variables the entropy is replaced by the \emph{differential entropy} \(h( \cdot )\), and the differential entropy of a Gaussian variable of variance \(\sigma^{2}\) is \(\frac{1}{2}\log_{2}\left( 2\pi e\sigma^{2} \right)\). The mutual information is
+\begin{equation}
+I(X;Y) = h(Y) - h(Y \mid X) = h(Y) - h(Z)
+\end{equation}
+because, once \(X\) is known, the only uncertainty in \(Y\) is the noise. The power of \(Y\) is at most \(S + N\), and among all distributions with a given variance the Gaussian one has the largest differential entropy. Therefore \(h(Y) \leq \frac{1}{2}\log_{2}\left\lbrack 2\pi e(S + N) \right\rbrack\), with equality when \(X\) itself is Gaussian. Substituting,
+\begin{equation}
+\mbox{\small$\displaystyle
+\begin{aligned}
+C_{\mathrm{sample}}&=\frac{1}{2}\log_{2}\left[2\pi e(S+N)\right]-\frac{1}{2}\log_{2}\left[2\pi eN\right] \\
+&=\frac{1}{2}\log_{2}\left(1+\frac{S}{N}\right)
+\end{aligned}
+$}
+\end{equation}
+bits per sample. Multiplying by the \(2B\) samples per second gives (25) \cite{r18,r19}.
+
+The result can also be understood with a geometric argument due to Shannon \cite{r4}. A block of \(n = 2BT\) samples is a point in an \(n\)-dimensional space. The received vector lies, with high probability, inside a sphere of radius \(\sqrt{n(S + N)}\), and each transmitted codeword is surrounded by a small ``noise sphere'' of radius \(\sqrt{nN}\). Reliable decoding requires the noise spheres not to overlap, so the number of codewords is at most the ratio of the sphere volumes, \(\left\lbrack (S + N)/N \right\rbrack^{n/2}\). Taking the logarithm and dividing by \(T\) again yields \(B\log_{2}(1 + S/N)\). Comparing with Nyquist's formula (18), the effective number of distinguishable levels per sample is \(M = \sqrt{1 + S/N}\).
+
+\subsubsection{Interpretation and regimes} Dividing (25) by \(B\) gives the maximum \emph{spectral efficiency} \(\eta = C/B = \log_{2}(1 + \mathrm{SNR})\) in bit/s/Hz. Two limiting regimes are important:
+\begin{itemize}
+\item \textbf{High SNR} (\(\mathrm{SNR} \gg 1\)): \(C \approx B\log_{2}(\mathrm{SNR})\). Capacity grows linearly with bandwidth but only logarithmically with power: every doubling of the signal power (3~dB) adds just one bit/s/Hz. This is the \emph{bandwidth-limited} regime.
+\item \textbf{Low SNR} (\(\mathrm{SNR} \ll 1\)): using \(\ln(1 + x) \approx x\), \(C \approx \frac{S}{N_{0}}\log_{2}e\). Capacity is nearly independent of bandwidth and proportional to power. This is the \emph{power-limited} regime.
+\end{itemize}
+
+Fig.~9 plots the spectral efficiency versus SNR together with the noiseless limits of BPSK, QPSK, 16-QAM and 64-QAM. For these modulated (band-pass) signals \(M\) denotes the number of constellation points, not the number of levels per real sample used in (18). A band-pass channel of bandwidth \(B\) carries at most \(B\) complex symbols per second, so the noiseless limit is \(\log_{2}M\) bit/s/Hz. This is consistent with (18): a square \(M\)-QAM symbol consists of two real samples with \(\sqrt{M}\) levels each, and \(2B\log_{2}\sqrt{M} = B\log_{2}M\). Each horizontal line is the most the scheme can deliver at any SNR; the Shannon curve shows how much SNR is needed before it can deliver this rate reliably. For example, 6~bit/s/Hz (64-QAM, i.e. 8 levels per real sample) requires at least \(2^{6} - 1 = 63\), i.e.~18~dB of SNR; at this SNR \(\sqrt{1 + S/N} = 8\), in agreement with the number of levels per sample found in Section~II-G2.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_capacity_snr.png}
+\caption{Shannon spectral efficiency versus SNR and the noiseless limits of \(M\)-point constellations (band-pass signalling).}
+\label{fig9}
+\end{figure}
+
+\textbf{Example.} A voice-band telephone channel has \(B \approx 3.1\) kHz and SNR \(\approx 30\) dB (\(S/N = 1000\)). Its capacity is \(C = 3100\log_{2}(1001) \approx 30.9\) kbit/s. The 33.6~kbit/s of the V.34 modem lies above this value, so it cannot be reached on this particular line; from (25), the same bandwidth would need an SNR of at least 32.6~dB. Only good telephone lines offer such an SNR, which explains why analog modems stopped at around this rate. As a second example, a 20~MHz Wi-Fi channel received at 25~dB SNR has \(C = 20 \times 10^{6} \times \log_{2}(317) \approx 166\) Mbit/s per spatial stream.
+
+\subsection{Bandwidth–Power Trade-off}
+
+\subsubsection{Capacity with unlimited bandwidth} Equation (25) suggests that capacity can be raised by increasing either the bandwidth or the power. Increasing the bandwidth, however, also increases the noise power \(N_{0}B\), so the gain from bandwidth saturates. With \(x = S/\left( N_{0}B \right)\),
+\begin{equation}
+\begin{gathered}
+C=\frac{S}{N_{0}}\cdot\frac{\log_{2}(1+x)}{x}, \\
+C_{\infty}=\lim_{B\rightarrow\infty}C=\frac{S}{N_{0}}\log_{2}e\approx1.44\,\frac{S}{N_{0}}
+\end{gathered}
+\end{equation}
+
+Fig.~10 shows this behaviour. When \(B < S/N_{0}\) the channel is bandwidth-limited and capacity grows nearly in proportion to \(B\); for \(B > S/N_{0}\) the curve flattens and approaches the asymptote \(C_{\infty}\). Doubling the bandwidth from \(B = S/N_{0}\) to \(2S/N_{0}\) increases capacity by only 17~\%, while beyond \(B = 10S/N_{0}\) additional bandwidth is almost useless. With finite power, capacity therefore stays finite even with infinite bandwidth.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_capacity_bw.png}
+\caption{Capacity versus bandwidth for a fixed ratio \(S/N_{0}\). Capacity approaches \(1.44\, S/N_{0}\) as \(B \rightarrow \infty\).}
+\label{fig10}
+\end{figure}
+
+\subsubsection{The Shannon limit in terms of \texorpdfstring{\(E_{b}/N_{0}\)}{Eb/N0}} Digital systems are usually compared on the basis of the energy per bit, \(E_{b} = S/R\), normalized to the noise density, \(E_{b}/N_{0}\). Writing \(S = E_{b}R\) and setting the rate equal to the capacity, \(R = C\), in (25) gives
+\begin{equation}
+\begin{gathered}
+\frac{C}{B}=\log_{2}\left(1+\frac{E_{b}}{N_{0}}\frac{C}{B}\right) \\
+\Rightarrow\;\frac{E_{b}}{N_{0}}=\frac{2^{\eta}-1}{\eta},\quad\eta=\frac{C}{B}
+\end{gathered}
+\end{equation}
+
+Equation (29) gives the minimum \(E_{b}/N_{0}\) needed for error-free transmission at spectral efficiency \(\eta\). As \(\eta \rightarrow 0\) (unlimited bandwidth), \(2^{\eta} = e^{\eta\ln 2} \approx 1 + \eta\ln 2\), hence
+\begin{equation}
+\left( \frac{E_{b}}{N_{0}} \right)_{\min} = \ln 2 = 0.693\mspace{6mu} \equiv \mspace{6mu} - 1.59\text{ dB}
+\end{equation}
+
+This is the \emph{Shannon limit}: no system can communicate reliably with less than \(- 1.59\) dB of energy per bit relative to the noise density, however much bandwidth it uses. For finite spectral efficiency the requirement is higher, for example 0~dB at \(\eta = 1\), 1.76~dB at \(\eta = 2\), 5.74~dB at \(\eta = 4\) and 10.2~dB at \(\eta = 6\) bit/s/Hz.
+
+\subsubsection{The bandwidth-efficiency plane} Equation (29) divides the plane of \(E_{b}/N_{0}\) versus \(R/B\) into two regions. Points above the curve (\(R > C\)) are unattainable; points below it can be reached in principle. Fig.~11 places common modulation schemes on this plane at a bit error probability of \(P_{b} = 10^{- 5}\). The required \(E_{b}/N_{0}\) values were obtained by solving the standard error-probability expressions of each scheme numerically \cite{r14,r15}, and the bandwidth efficiencies assume Nyquist (minimum-bandwidth) pulses; they are listed in Table~II.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_efficiency_plane.png}
+\caption{Bandwidth-efficiency plane at \(P_{b} = 10^{- 5}\). Coherent \(M\)-PSK, \(M\)-QAM and \(M\)-FSK compared with the Shannon limit.}
+\label{fig11}
+\end{figure}
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Required \(E_{b}/N_{0}\) at \(P_{b} = 10^{- 5}\) for uncoded modulation compared with the Shannon limit at the same spectral efficiency}
+\label{tabII}
+\centering\scriptsize
+\begin{tabular}{@{}l>{\centering}p{.14\columnwidth}>{\centering}p{.2\columnwidth}>{\centering}p{.2\columnwidth}>{\centering\arraybackslash}p{.1\columnwidth}@{}}
+\hline\hline
+Scheme & \(R/B\) {[}bit/s/Hz{]} & Required \(E_{b}/N_{0}\) {[}dB{]} & Shannon limit {[}dB{]} & Gap {[}dB{]} \\
+\hline
+BPSK & 1 & 9.6 & 0.0 & 9.6 \\
+QPSK & 2 & 9.6 & 1.8 & 7.8 \\
+8-PSK & 3 & 13.0 & 3.7 & 9.3 \\
+16-QAM & 4 & 13.4 & 5.7 & 7.7 \\
+64-QAM & 6 & 17.8 & 10.2 & 7.6 \\
+256-QAM & 8 & 22.5 & 15.0 & 7.5 \\
+16-FSK & 0.25 & 7.4 & \(- 1.2\) & 8.6 \\
+64-FSK & 0.094 & 6.2 & \(- 1.5\) & 7.6 \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+The figure reveals the two ways of using resources. \emph{Bandwidth-efficient} schemes (MPSK and MQAM, \(R/B > 1\)) increase the spectral efficiency by adding constellation points at the cost of more power; 16-QAM, for example, needs about 4~dB more \(E_{b}/N_{0}\) than QPSK but doubles the bit rate in the same bandwidth. \emph{Power-efficient} schemes (orthogonal MFSK, \(R/B < 1\)) move the other way: increasing \(M\) reduces the required \(E_{b}/N_{0}\) but consumes more bandwidth. All uncoded schemes lie about 7.5--9.6~dB to the right of the Shannon limit. This gap is the room left for \emph{channel coding}: a good error-correcting code converts part of this gap into a power saving, which is called the \emph{coding gain}. Modern turbo and LDPC codes recover all but about 0.5--1~dB of it \cite{r9,r10,r11}.
+
+\subsection{Simulation Study: Modulation Performance and the Shannon Limit}
+
+To check the analytical points of Fig.~11 and to see the size of the gap to capacity, a Monte Carlo simulation of BPSK, QPSK and Gray-coded 16-QAM over an AWGN channel was carried out. For each value of \(E_{b}/N_{0}\) between 0 and 14~dB, 1.2 million random bits were mapped onto symbols, Gaussian noise of the appropriate variance was added, and the bits were recovered with minimum-distance decisions. The theoretical curves are
+\begin{equation}
+\begin{gathered}
+P_{b,\mathrm{BPSK}}=P_{b,\mathrm{QPSK}}=Q\left(\sqrt{\frac{2E_{b}}{N_{0}}}\right) \\
+P_{b,\mathrm{16QAM}}\approx\frac{3}{4}\,Q\left(\sqrt{\frac{4}{5}\frac{E_{b}}{N_{0}}}\right)
+\end{gathered}
+\end{equation}
+where \(Q(x) = \frac{1}{\sqrt{2\pi}}\int_{x}^{\infty}e^{- u^{2}/2}du\) is the Gaussian tail function \cite{r14,r15}. The results are shown in Fig.~12 and in Table~III.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_ber.png}
+\caption{Simulated and theoretical bit error rates of BPSK, QPSK and 16-QAM. Dotted line: absolute Shannon limit; dashed lines: Shannon limits for \(\eta = 1\) and \(\eta = 4\) bit/s/Hz.}
+\label{fig12}
+\end{figure}
+\begin{table*}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{9pt}
+\caption{Monte Carlo bit error rates (1.2 $\times$ 10\textsuperscript{6} bits per point) compared with theory}
+\label{tabIII}
+\centering\footnotesize
+\begin{tabular}{cccccc}
+\hline\hline
+\(E_{b}/N_{0}\) {[}dB{]} & BPSK sim. & QPSK sim. & BPSK/QPSK theory & 16-QAM sim. & 16-QAM theory \\
+\hline
+4 & $1.24\!\times\!10^{-2}$ & $1.25\!\times\!10^{-2}$ & $1.25\!\times\!10^{-2}$ & $5.82\!\times\!10^{-2}$ & $5.86\!\times\!10^{-2}$ \\
+6 & $2.44\!\times\!10^{-3}$ & $2.37\!\times\!10^{-3}$ & $2.39\!\times\!10^{-3}$ & $2.77\!\times\!10^{-2}$ & $2.79\!\times\!10^{-2}$ \\
+8 & $1.98\!\times\!10^{-4}$ & $1.98\!\times\!10^{-4}$ & $1.91\!\times\!10^{-4}$ & $9.16\!\times\!10^{-3}$ & $9.25\!\times\!10^{-3}$ \\
+10 & $3.3\!\times\!10^{-6}$ & $5.0\!\times\!10^{-6}$ & $3.9\!\times\!10^{-6}$ & $1.84\!\times\!10^{-3}$ & $1.75\!\times\!10^{-3}$ \\
+12 & -- & -- & $9.0\!\times\!10^{-9}$ & $1.40\!\times\!10^{-4}$ & $1.39\!\times\!10^{-4}$ \\
+\hline\hline
+\end{tabular}
+\end{table*}
+
+The simulated points agree with theory within the statistical accuracy of the experiment; at \(10^{- 6}\) only a few errors occur in 1.2 million bits, so those points have a larger relative uncertainty. Two observations follow. First, QPSK has exactly the same bit error rate as BPSK while carrying twice as many bits per hertz, because its two quadrature channels are independent BPSK channels; this is a free gain in bandwidth efficiency. Second, at \(P_{b} = 10^{- 5}\) BPSK needs about 9.6~dB, while the Shannon limit for the same efficiency (\(\eta = 1\)) is 0~dB; for 16-QAM the figures are 13.4~dB and 5.7~dB. The simulation therefore confirms the gap of about 7.7--9.6~dB that separates uncoded modulation from the capacity bound and that channel coding is designed to close.
+
+\subsection{Simulation Study: Mutual Information of Practical Constellations}
+
+The bit error rates of Section~II-I were obtained without channel coding, and they leave a gap of about 7.7--9.6~dB to the Shannon limit. This gap has two different causes. Most of it is a \emph{coding gap}, which a strong code can close. A smaller part is a \emph{constellation (shaping) loss}: the capacity formula \(C = B\log_{2}(1 + \mathrm{SNR})\) assumes Gaussian-distributed transmitted symbols, whereas QPSK or 16-QAM use a small set of equally likely points. Even with an ideal code, such a constellation cannot reach the Shannon limit. The size of this loss is found by computing the mutual information between the transmitted point \(X\) and the received sample \(Y = X + n\), which is the highest rate that an ideal code can achieve with that constellation \cite{r14,r18}.
+
+For \(M\) equally likely points \(x_{1},\ldots,x_{M}\) with average symbol energy \(E_{s}\) in complex AWGN of noise power \(N_{0}\), the mutual information can be written as
+\begin{equation}
+\mbox{\footnotesize$\displaystyle
+\begin{gathered}
+I(X;Y)=\log_{2}M-\frac{1}{M}\sum_{i=1}^{M}E_{n}\left[\log_{2}\sum_{j=1}^{M}e^{-d_{ij}}\right] \\
+d_{ij}=\frac{|x_{i}+n-x_{j}|^{2}-|n|^{2}}{N_{0}}
+\end{gathered}
+$}
+\end{equation}
+where the expectation is taken over the complex Gaussian noise sample \(n\). The expectation has no closed form, so it was evaluated by Monte Carlo averaging with 40 000 noise samples for each SNR value between $-$10~dB and 35~dB, for BPSK, QPSK, 16-QAM, 64-QAM and 256-QAM. The results are compared with the Shannon capacity \(\log_{2}\left( 1 + E_{s}/N_{0} \right)\) in Fig.~13, and the SNR needed for a given rate is listed in Table~IV.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_mutual_information.png}
+\caption{Mutual information of BPSK, QPSK, 16-QAM, 64-QAM and 256-QAM in AWGN (Monte Carlo evaluation of (32)) compared with the Shannon capacity.}
+\label{fig13}
+\end{figure}
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{SNR required to carry a given rate with the Shannon (Gaussian) input and with a practical constellation, and the resulting constellation loss}
+\label{tabIV}
+\centering\scriptsize
+\begin{tabular}{@{}>{\centering}p{.17\columnwidth}>{\centering}p{.22\columnwidth}>{\centering}p{.15\columnwidth}>{\centering}p{.2\columnwidth}>{\centering\arraybackslash}p{.12\columnwidth}@{}}
+\hline\hline
+Rate {[}bit/symbol{]} & Constellation & Shannon SNR & Constellation SNR & Loss \\
+\hline
+1 & QPSK & 0.00~dB & 0.18~dB & 0.18~dB \\
+2 & 16-QAM & 4.77~dB & 5.13~dB & 0.36~dB \\
+3 & 16-QAM & 8.45~dB & 9.30~dB & 0.85~dB \\
+4 & 64-QAM & 11.76~dB & 12.64~dB & 0.88~dB \\
+5 & 64-QAM & 14.91~dB & 16.17~dB & 1.26~dB \\
+6 & 256-QAM & 17.99~dB & 19.16~dB & 1.17~dB \\
+7 & 256-QAM & 21.04~dB & 22.46~dB & 1.42~dB \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+Each curve follows the Shannon capacity closely at low SNR and then saturates at \(\log_{2}M\) bit/symbol, because no more than \(\log_{2}M\) bits can be carried by one of \(M\) points. At 10~dB the Shannon limit is 3.46~bit/symbol, and 16-QAM, 64-QAM and 256-QAM reach 3.16, 3.27 and 3.28~bit/symbol; at 20~dB the limit is 6.66~bit/symbol, while 64-QAM is already saturated at 5.80~bit/symbol and 256-QAM reaches 6.26~bit/symbol. A practical design rule follows: a constellation should be chosen so that the target rate is about 1--2~bits below \(\log_{2}M\); for example, 16-QAM is a good choice for 2--3~bit/symbol and 64-QAM for 4~bit/symbol.
+
+Table~IV shows that, when the constellation is used in this way, the loss with respect to the Shannon limit is only 0.2--1.4~dB, and it grows slowly with the rate. For very large square QAM constellations it approaches the well-known limit \(10\log_{10}(\pi e/6) = 1.53\) dB, called the \emph{shaping gain}, which can only be recovered by making the points non-uniform in probability or in position, for example by probabilistic shaping or by multidimensional constellations \cite{r20}. Comparing this with the uncoded results of Section~II-I shows how the total gap is divided: of the 7.7--7.8~dB that separate uncoded QPSK and 16-QAM from capacity at a bit error rate of \(10^{- 5}\), at most about 1~dB is due to the discrete constellation, and the rest can be recovered by channel coding. This explains why modern systems such as 5G NR and DVB-S2 combine QAM with LDPC codes and operate within about 1--2~dB of the Shannon limit \cite{r21}.
+
+\section{Circuit and System Structures}
+
+\subsection{The Sampling Chain}
+
+The theory of Section~II assumes ideal operations: a perfect band-limiting filter, instantaneous sampling with infinite precision, and an ideal low-pass reconstruction filter. In hardware these operations are carried out by the chain shown in Fig.~1: an analog anti-aliasing filter, a sample-and-hold (S/H) circuit, a quantizer and encoder (together forming the ADC), and, on the receiving side, a DAC followed by a reconstruction filter. Each block departs from the ideal in a characteristic way, and the design task is to keep all these imperfections below the level that the application can tolerate. This section analyses the blocks one by one and verifies the two analog circuits, the anti-aliasing filter and the S/H circuit, with ngspice simulations \cite{r22}. The netlists are given in Appendix~B.
+
+The design example used throughout this section is a digital audio front end: the signal of interest occupies 20~Hz--20~kHz and is sampled at \(f_{s} = 48\) kHz, the professional audio standard. The guard band is therefore 20--28~kHz, because any component above \(f_{s} - 20\text{ kHz} = 28\) kHz would alias into the audio band.
+
+\subsection{Anti-Aliasing Filter}
+
+\subsubsection{Requirements} The anti-aliasing filter must pass the band \(0 \leq f \leq f_{p}\) with little attenuation and ripple, and attenuate every component in the band \(f \geq f_{s} - f_{p}\) enough that its alias is negligible. In an ideal design the aliased components should be below the quantization noise of the ADC, which for an \(N\)-bit converter is about \(6.02N + 1.76\) dB below full scale (Section~III-D). A 16-bit audio converter would thus require roughly 98~dB of attenuation at 28~kHz. In practice the requirement is relaxed because audio signals contain little energy above 20~kHz, but the numbers show why the filter is the most demanding analog block of the chain.
+
+\subsubsection{Choice of approximation} The classical filter approximations offer different compromises between the sharpness of the transition band, the flatness of the passband and the phase linearity \cite{r23}. They are compared in Table~V.
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Comparison of classical low-pass filter approximations}
+\label{tabV}
+\centering\scriptsize
+\begin{tabular}{@{}>{\raggedright}p{.225\columnwidth}>{\raggedright}p{.17\columnwidth}>{\raggedright}p{.18\columnwidth}>{\raggedright}p{.17\columnwidth}>{\raggedright\arraybackslash}p{.15\columnwidth}@{}}
+\hline\hline
+Approximation & Passband & Transition band & Phase / group delay & Typical use \\
+\hline
+Butterworth & Maximally flat, no ripple & Moderate & Moderately non-linear & General purpose, audio \\
+Chebyshev I & Equiripple & Sharper than Butterworth & Strongly non-linear & Narrow guard bands \\
+Bessel & Flat, slow roll-off & Wide & Almost linear & Pulse and data signals \\
+Elliptic (Cauer) & Equiripple & Sharpest for given order & Most non-linear & Very narrow guard bands \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+The Butterworth approximation was selected because its maximally flat passband introduces no ripple into the audio band. Its magnitude response is
+\begin{equation}
+\left| H(j\omega) \right|^{2} = \frac{1}{1 + \left( \omega/\omega_{c} \right)^{2n}}
+\end{equation}
+where \(n\) is the order and \(\omega_{c}\) the \(- 3\) dB frequency. Far above cut-off the attenuation increases at \(20n\) dB/decade. The minimum order that gives at most \(A_{p}\) dB attenuation at the passband edge \(f_{p}\) and at least \(A_{s}\) dB at the stopband edge \(f_{st}\) is
+\begin{equation}
+n \geq \frac{\log_{10}\left\lbrack \left( 10^{A_{s}/10} - 1 \right)/\left( 10^{A_{p}/10} - 1 \right) \right\rbrack}{2\log_{10}\left( f_{st}/f_{p} \right)}
+\end{equation}
+
+With \(A_{p} = 3\) dB at 20~kHz and \(A_{s} = 98\) dB at 28~kHz, (34) gives \(n \geq 34\), which is completely impractical for an analog filter. If the converter instead samples at \(4 \times 48 = 192\) kHz, the stopband starts at 172~kHz and the same attenuation needs only \(n = 6\). This calculation explains the trend toward oversampling converters described in Section~II-C. For the demonstration circuit a fifth-order filter with \(f_{c} = 20\) kHz was chosen. It is a verification example for the design equations and not a sufficient anti-aliasing filter for a 16-bit converter at 48~kHz: it attenuates by only 14.8~dB at 28~kHz, and by 3~dB at the 20~kHz band edge. A practical design would place the cut-off frequency somewhat above 20~kHz and combine the filter with oversampling (Section~III-B4).
+
+\subsubsection{Sallen--Key realization} A fifth-order Butterworth filter has one real pole and two complex-conjugate pole pairs. Its normalized denominator factors as
+\begin{equation}
+\begin{aligned}
+D(s)&=(s+1)(s^{2}+0.618s+1) \\
+&\quad \times(s^{2}+1.618s+1)
+\end{aligned}
+\end{equation}
+so the two second-order sections have quality factors \(Q = 1/0.618 = 1.618\) and \(Q = 1/1.618 = 0.618\). The filter was therefore built as a cascade of a first-order RC section, buffered by a voltage follower, and two unity-gain Sallen--Key sections, one for each value of \(Q\) (Fig.~14).
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{sch_aaf.png}
+\caption{Fifth-order Butterworth anti-aliasing filter with \(f_{c}\) = 20~kHz: a buffered first-order RC section followed by two unity-gain Sallen--Key stages. Node A connects the two rows.}
+\label{fig14}
+\end{figure}
+
+For a unity-gain Sallen--Key low-pass stage with series resistors \(R_{1}\), \(R_{2}\), feedback capacitor \(C_{1}\) (from the junction of the resistors to the output) and grounded capacitor \(C_{2}\), nodal analysis with an ideal op-amp gives the transfer function
+\begin{equation}
+H(s) = \frac{1}{s^{2}R_{1}R_{2}C_{1}C_{2} + sC_{2}\left( R_{1} + R_{2} \right) + 1}
+\end{equation}
+
+Comparing (36) with the standard form\hfil\break \(\omega_{0}^{2}/\left( s^{2} + s\,\omega_{0}/Q + \omega_{0}^{2} \right)\) yields the design equations
+\begin{equation}
+\begin{gathered}
+\omega_{0}=\frac{1}{\sqrt{R_{1}R_{2}C_{1}C_{2}}} \\
+Q=\frac{\sqrt{R_{1}R_{2}C_{1}C_{2}}}{C_{2}(R_{1}+R_{2})}
+\end{gathered}
+\end{equation}
+
+With equal resistors \(R_{1} = R_{2} = R\) these simplify to
+\begin{equation}
+\sqrt{C_{1}C_{2}}=\frac{1}{\omega_{0}R},\quad\frac{C_{1}}{C_{2}}=4Q^{2}
+\end{equation}
+
+Choosing \(R = 10\) k$\Omega$ and \(\omega_{0} = 2\pi \times 20\) kHz gives \(\sqrt{C_{1}C_{2}} = 795.8\) pF. For the \(Q = 0.618\) stage \(C_{1}/C_{2} = 1.528\), giving \(C_{1} = 983.6\) pF and \(C_{2} = 643.8\) pF; for the \(Q = 1.618\) stage \(C_{1}/C_{2} = 10.47\), giving \(C_{1} = 2575\) pF and \(C_{2} = 245.9\) pF. The first-order section uses \(R = 10\) k$\Omega$ and \(C = 795.8\) pF. In a real circuit these values would be rounded to the nearest E24 or E96 values; the sensitivity of a unity-gain Sallen--Key stage to component tolerances is low, which is one of the reasons the topology is popular.
+
+\subsubsection{ngspice simulation} The filter was simulated in ngspice with a single-pole op-amp macromodel (DC gain \(10^{5}\), gain--bandwidth product 10~MHz). For comparison, a second-order Butterworth filter (\(Q = 0.707\), \(C_{1} = 1125.4\) pF, \(C_{2} = 562.7\) pF) with the same cut-off frequency was simulated as well. Fig.~15 shows the AC responses, and Table~VI lists the attenuation at selected frequencies.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_spice_aaf_ac.png}
+\caption{ngspice AC response of the fifth-order and second-order Butterworth filters. The shaded region above 28~kHz would alias into the audio band at \(f_{s}\) = 48~kHz.}
+\label{fig15}
+\end{figure}
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Simulated filter gain (ngspice) and the ideal fifth-order Butterworth value from (33)}
+\label{tabVI}
+\centering\scriptsize
+\begin{tabular}{@{}l>{\centering}p{.2\columnwidth}>{\centering}p{.26\columnwidth}>{\centering\arraybackslash}p{.2\columnwidth}@{}}
+\hline\hline
+Frequency & 5th order (ngspice) & 5th order (ideal) & 2nd order (ngspice) \\
+\hline
+10~kHz & 0.01~dB & 0.00~dB & $-$0.26~dB \\
+20~kHz (\(f_{c}\)) & $-$3.01~dB & $-$3.01~dB & $-$3.01~dB \\
+28~kHz & $-$14.8~dB & $-$14.8~dB & $-$6.9~dB \\
+40~kHz & $-$30.2~dB & $-$30.1~dB & $-$12.3~dB \\
+100~kHz & $-$70.0~dB & $-$69.9~dB & $-$28.0~dB \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+The simulated \(- 3\) dB frequency is 19.998~kHz, within 0.01~\% of the design value, and the attenuation agrees with the ideal Butterworth formula to within 0.1~dB, which confirms the design equations. The passband is flat to within 0.02~dB up to 10~kHz; the tiny positive gain of 0.01~dB is caused by the finite op-amp gain--bandwidth product interacting with the high-\(Q\) stage. At 28~kHz, the edge of the alias band, the fifth-order filter provides 14.8~dB of attenuation compared with only 6.9~dB for the second-order filter, and above that frequency the advantage grows by 60~dB per decade.
+
+To show the effect of the filter on aliasing directly, a transient simulation was carried out with an input consisting of a wanted 1~kHz tone (0.5~V peak) and an unwanted 30~kHz tone (0.3~V peak). The input and output waveforms were then sampled at 48~kHz in Python, and the spectra of the sampled sequences were computed (Fig.~16). Without the filter, the 30~kHz tone aliases to \(48 - 30 = 18\) kHz, inside the audio band, with a level of \(- 10.5\) dBV. After the filter, the alias drops to \(- 28.3\) dBV, an improvement of 17.8~dB, in agreement with the filter's attenuation of 17.7~dB at 30~kHz predicted by (33). The wanted 1~kHz tone passes unchanged. The time-domain waveform in Fig.~16 shows that the high-frequency ripple riding on the input has been removed.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_spice_aaf_tran.png}
+\caption{Top: ngspice transient input (1~kHz + 30~kHz) and filter output. Bottom: spectra after sampling at 48~kHz without and with the anti-aliasing filter.}
+\label{fig16}
+\end{figure}
+
+The 17.8~dB result confirms that the filter behaves as designed, but it should not be read as sufficient anti-aliasing protection for a 48~kHz audio converter. After the filter the alias at 18~kHz is still only about 22~dB below the wanted tone, whereas a 16-bit converter has a quantization noise floor about 98~dB below full scale (42). To keep aliases below that floor, the filter would need roughly 98~dB of attenuation at the alias band edge of 28~kHz, while the fifth-order design provides only 14.8~dB there; as the order calculation of Section~III-B2 showed, this would require an impractical 34th-order filter. The practical solution is oversampling. If the same fifth-order filter is used with \(f_{s} = 192\) kHz, the lowest frequency that folds into the 0--20~kHz band is \(192 - 20 = 172\) kHz, where the ideal fifth-order Butterworth response already gives 93.4~dB of attenuation, close to the 98~dB target (a sixth-order filter meets it fully, Section~III-B2). The sharp transition at 20~kHz is then made by a digital decimation filter after the ADC, and the rate is reduced to 48~kHz digitally (Section~III-D3). The experiment of Fig.~16 therefore verifies the filter response, while a real 16-bit audio front end would combine this filter with oversampling.
+
+\subsection{Sample-and-Hold Circuit}
+
+\subsubsection{Operation} The ADC needs a constant input voltage while it performs its conversion, which may take many clock cycles. The sample-and-hold circuit provides this by capturing the instantaneous value of the input and holding it. Fig.~17 shows the basic topology: an input buffer with low output impedance, an analog switch S1 (in practice a MOSFET or a CMOS transmission gate), a hold capacitor \(C_{H}\) and an output buffer with very high input impedance. In the \emph{track} (sample) mode the switch is closed and the capacitor voltage follows the input; in the \emph{hold} mode the switch is opened and the capacitor keeps the last value.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.93\columnwidth]{sch_sh.png}
+\caption{Sample-and-hold circuit: input buffer, analog switch, hold capacitor and output buffer.}
+\label{fig17}
+\end{figure}
+
+\subsubsection{Design criteria} The main performance parameters of an S/H circuit, and the equations used to dimension it, are as follows \cite{r17,r24}:
+
+\textbf{Acquisition time.} In track mode the capacitor charges through the total series resistance \(R = R_{S} + R_{on}\) with time constant \(\tau = RC_{H}\). To settle within half an LSB of an \(N\)-bit converter after a full-scale step, the track time must satisfy
+\begin{equation}
+t_{\mathrm{acq}} \geq \tau\ln\left( 2^{N + 1} \right) = (N + 1)\,\tau\ln 2
+\end{equation}
+
+\textbf{Droop.} In hold mode, leakage current \(I_{L}\) (switch leakage plus buffer input current) discharges the capacitor at a rate \(dV/dt = I_{L}/C_{H}\). A larger capacitor reduces droop but lengthens the acquisition time.
+
+\textbf{Thermal (kT/C) noise.} The switch resistance generates thermal noise that is sampled onto the capacitor. Its RMS value is \(v_{n} = \sqrt{kT/C_{H}}\), independent of the resistance. For \(C_{H} = 1\) nF at 300 K, \(v_{n} \approx 2.0\ \mu\)V, but for the femtofarad capacitors of integrated high-speed converters it becomes a fundamental limit on resolution.
+
+\textbf{Aperture jitter.} Random variation \(\sigma_{j}\) of the sampling instant converts the slope of the input into a voltage error. For a full-scale sine wave of frequency \(f_{in}\) the jitter-limited SNR is
+\begin{equation}
+{\mathrm{SNR}}_{j} = - 20\log_{10}\left( 2\pi f_{in}\sigma_{j} \right)\quad\text{dB}
+\end{equation}
+
+For a 20~kHz input and 98~dB (16-bit) performance, the clock jitter must be below about 100~ps; for a 100~MHz intermediate frequency and 70~dB it must be below 0.5~ps, which is why low-jitter clocks are critical in high-speed receivers.
+
+\textbf{Pedestal and charge injection.} When the MOSFET switch turns off, part of its channel charge is dumped onto \(C_{H}\), causing a step error proportional to (channel charge)/\(C_{H}\). Larger hold capacitors and complementary (transmission-gate) switches reduce this effect.
+
+The demonstration circuit uses \(R_{S} = 10\) $\Omega$, \(R_{on} = 50\) $\Omega$ and \(C_{H} = 1\) nF, giving \(\tau = 60\) ns. With a 20~kHz clock whose track phase lasts 12.5 $\mu$s, the available track time is about 200 time constants, far more than the \(17\tau\ln 2 \approx 0.7\ \mu\)s that (39) requires for 16-bit accuracy.
+
+\subsubsection{ngspice simulation} The circuit of Fig.~17 was simulated in ngspice with a voltage-controlled switch model and ideal buffers. The switch is driven by a 20~kHz clock with a 25~\% track duty cycle. Two input frequencies were used, and the results are shown in Fig.~18.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_spice_sh.png}
+\caption{ngspice simulation of the sample-and-hold circuit at \(f_{s}\) = 20~kHz. Top: 1~kHz input. Bottom: 19~kHz input, whose held samples trace a 1~kHz alias.}
+\label{fig18}
+\end{figure}
+
+With a 1~kHz input (upper panel), the output follows the input during each track phase and then holds a constant value, producing the expected staircase. The largest difference between the held value and the input at the end of the track phase was 0.38~mV for a 1~V amplitude signal. This error is not a settling error but the phase lag of the RC network, \(2\pi f\tau \approx 2\pi \times 10^{3} \times 60 \times 10^{- 9} \approx 3.8 \times 10^{- 4}\), which agrees with the measured value. With a 19~kHz input (lower panel), the input is undersampled because its Nyquist rate is 38~kHz. The individual held samples (red dots) no longer resemble the input but lie on a 1~kHz sinusoid, as predicted by (10): \(|19 - 20| = 1\) kHz. The samples are held at the end of each track phase, \(t_{n} = 12.5 + 50n\) $\mu$s, where \(\sin\left( 2\pi \cdot 19\,\mathrm{kHz} \cdot t_{n} \right) = \cos\left( 2\pi \cdot 1\,\mathrm{kHz} \cdot t_{n} \right)\); the held values agree with this cosine to within 0.013~V, the difference being the RC phase lag. The simulation therefore shows that aliasing is not a numerical artefact but a physical property of the sampling circuit itself, and that only an analog filter placed \emph{before} the S/H circuit can prevent it.
+
+\subsection{Quantization and Analog-to-Digital Conversion}
+
+\subsubsection{Uniform quantization} After sampling, the amplitude of each sample is still continuous. The quantizer maps it to one of \(L = 2^{N}\) discrete levels separated by the step \(\Delta = V_{FS}/2^{N}\), where \(V_{FS}\) is the full-scale range. The quantization error \(e = x - x_{q}\) is bounded by \(|e| \leq \Delta/2\); for a busy signal it can be modelled as a random variable uniformly distributed over \(\lbrack - \Delta/2,\Delta/2\rbrack\), whose power is
+\begin{equation}
+\sigma_{e}^{2} = \frac{1}{\Delta}\int_{- \Delta/2}^{\Delta/2}e^{2}\, de = \frac{\Delta^{2}}{12}
+\end{equation}
+
+For a full-scale sine wave of amplitude \(V_{FS}/2\) the signal power is \(V_{FS}^{2}/8\), so the signal-to-quantization-noise ratio is
+\begin{equation}
+\begin{gathered}
+\mathrm{SQNR}=\frac{V_{FS}^{2}/8}{\Delta^{2}/12}=\frac{3}{2}\,2^{2N} \\
+\Rightarrow\;\mathrm{SQNR}_{\mathrm{dB}}=6.02N+1.76
+\end{gathered}
+\end{equation}
+
+Every additional bit improves the SQNR by about 6~dB. This law was verified by quantizing a full-scale 997~Hz sine wave with resolutions from 2 to 16~bits (Fig.~19). For \(N \geq 6\) the simulated values agree with (42) to within 0.2~dB, for example 49.9~dB at 8~bits and 98.1~dB at 16~bits. At very low resolutions the simulated SQNR is up to 1~dB lower (12.8~dB instead of 13.8~dB at 2~bits), because with only a few levels the error is strongly correlated with the signal and the uniform-noise model of (41) is no longer accurate.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_sqnr.png}
+\caption{Simulated SQNR of a uniform quantizer for a full-scale sine wave compared with the \(6.02N + 1.76\) dB law.}
+\label{fig19}
+\end{figure}
+
+The quantization noise power \(\Delta^{2}/12\) is spread uniformly over \(0 \leq f \leq f_{s}/2\). If the signal occupies only \(0 \leq f \leq W\), a digital filter can remove the noise above \(W\), and the SQNR improves by \(10\log_{10}\left\lbrack f_{s}/(2W) \right\rbrack\) dB, i.e.~3~dB (half a bit) for every doubling of the oversampling ratio. Sigma-delta converters go further by shaping the noise spectrum so that most of it is pushed above the signal band; with a high oversampling ratio this allows 24-bit audio converters built around a one-bit or few-bit quantizer \cite{r17}.
+
+Sampling and quantization together define the bit rate of the digitized source, \(R = Nf_{s}\). Telephone-quality speech (\(N = 8\) with logarithmic companding, \(f_{s} = 8\) kHz) needs 64~kbit/s, and CD audio (\(N = 16\), \(f_{s} = 44.1\) kHz, two channels) needs 1.411~Mbit/s. These figures connect the sampling theorem directly to the channel capacity of Section~II-G: the channel must have \(C \geq Nf_{s}\), otherwise the source must first be compressed toward its entropy.
+
+\subsubsection{ADC architectures} The S/H circuit and quantizer are combined in several ADC architectures that trade speed against resolution. Table~VII summarizes typical ranges \cite{r17,r24}.
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Typical characteristics of the main ADC architectures}
+\label{tabVII}
+\centering\scriptsize
+\begin{tabular}{@{}>{\raggedright}p{.2\columnwidth}>{\raggedright}p{.21\columnwidth}>{\raggedright}p{.14\columnwidth}>{\raggedright}p{.18\columnwidth}>{\raggedright\arraybackslash}p{.19\columnwidth}@{}}
+\hline\hline
+Architecture & Principle & Typical resolution & Typical sampling rate & Typical applications \\
+\hline
+Flash & \(2^{N} - 1\) parallel comparators & 4--8~bits & up to several GS/s & Oscilloscopes, radar \\
+Pipeline & Cascade of low-resolution stages & 10--16~bits & 10 MS/s -- 1 GS/s & Base stations, video \\
+SAR & Binary search with a capacitive DAC & 8--18~bits & up to a few hundred MS/s & Data acquisition, sensors \\
+Sigma-delta & Oversampling with noise shaping & 16--24~bits & up to a few MS/s & Audio, precision measurement \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Simulation of oversampling and sigma-delta modulation} The oversampling argument of Section~III-D1 can be written as a formula. If a signal of bandwidth \(W\) is sampled at \(f_{s}\) and the noise outside \(|f| < W\) is removed by a digital filter, only the fraction \(1/\mathrm{OSR}\) of the quantization noise remains, where \(\mathrm{OSR} = f_{s}/(2W)\) is the oversampling ratio:
+\begin{equation}
+\mathrm{SQNR}=6.02N+1.76+10\log_{10}\mathrm{OSR}\;\text{dB}
+\end{equation}
+
+This is 3~dB, or half a bit, for every doubling of the sampling rate. A first-order sigma-delta (\(\Sigma\Delta\)) modulator places the quantizer inside a feedback loop with an integrator, so that the quantization error is shaped by the high-pass function \(1 - z^{- 1}\). The noise is pushed towards high frequencies, where the decimation filter removes it, and the in-band SQNR becomes \cite{r17,r25}
+\begin{equation}
+\begin{aligned}
+\mathrm{SQNR}_{\Sigma\Delta}&=6.02N+1.76-5.17 \\
+&\quad +\,30\log_{10}\mathrm{OSR}\;\text{dB}
+\end{aligned}
+\end{equation}
+which grows by 9~dB (1.5~bits) per doubling of the OSR. Both laws were checked in Python with a sine input at half of full scale (so both formulas are reduced by 6~dB) and \(2^{18}\) samples for each OSR between 4 and 512. The first system is a 4-bit uniform quantizer with subtractive dither, which makes its error white as assumed in (41); the second is a first-order \(\Sigma\Delta\) modulator with a 1-bit quantizer. In both cases the in-band noise was measured from the spectrum of the output after removing all components above \(W\). The results are shown in Fig.~20.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_oversampling_sigma_delta.png}
+\caption{Simulated in-band SQNR versus oversampling ratio for a 4-bit quantizer with plain oversampling and for a 1-bit first-order sigma-delta modulator, compared with (43) and (44).}
+\label{fig20}
+\end{figure}
+
+The plain 4-bit quantizer follows (43) to within 0.2~dB, rising from 25.9~dB at OSR = 4 to 47.0~dB at OSR = 512, which is a gain of only 21~dB (3.5~bits) for a 128-fold increase of the sampling rate. The 1-bit \(\Sigma\Delta\) modulator starts lower, at 12.9~dB, but rises at about 9~dB per octave and reaches 76.9~dB at OSR = 512, which is 30~dB better than the 4-bit converter and corresponds to more than 12~bits of resolution from a single comparator. The simulated \(\Sigma\Delta\) points lie 1--5~dB below (44) at moderate OSR because the error of a 1-bit quantizer is strongly correlated with the input and is not white, so the linear model is only approximate; this is why practical audio converters use second- to fifth-order loops and multi-bit quantizers \cite{r25}. The simulation confirms the trade-off between sampling rate and resolution: bandwidth beyond the Nyquist rate can be exchanged for amplitude resolution, in the same spirit as the bandwidth--power trade-off of Section~II-H.
+
+\subsection{Digital-to-Analog Conversion and Reconstruction}
+
+At the receiver the DAC converts each code word back into a voltage and normally holds it for a full sampling period, which is a zero-order hold. Its output is a staircase whose spectrum, from (11) with \(\tau = T_{s}\), is the periodic sampled spectrum multiplied by \(\operatorname{sinc}\left( fT_{s} \right)\). Two corrections are therefore required. First, the images centred at multiples of \(f_{s}\) must be removed by a \emph{reconstruction} (anti-imaging) low-pass filter, which approximates the ideal interpolating filter of (8). Its specification mirrors that of the anti-aliasing filter: it must pass \(0\)--\(W\) and reject the first image, which begins at \(f_{s} - W\). Second, the \(\operatorname{sinc}\) droop of up to 3.92~dB at \(f_{s}/2\) must be compensated by a pre-emphasis (``inverse sinc'') digital filter before the DAC or by a peaking analog filter after it. In practice both problems are relaxed in the same way as in the ADC: the digital signal is first \emph{interpolated} to a higher rate (for example \(8 \times\) oversampling in audio DACs), which pushes the images far away from the band and makes the sinc droop within the band negligible, so that a simple low-order analog filter is enough.
+
+\subsection{Receiver Noise Budget and Capacity}
+
+In a radio receiver the SNR that enters the Shannon formula is set not only by the received power but also by the noise added by the receiver itself. This noise is described by the noise figure \(F\) (in decibels, \(\mathrm{NF} = 10\log_{10}F\)). For a chain of stages with noise factors \(F_{1},F_{2},\ldots\) and available power gains \(G_{1},G_{2},\ldots\), the overall noise factor is given by the Friis formula \cite{r26}
+\begin{equation}
+F = F_{1} + \frac{F_{2} - 1}{G_{1}} + \frac{F_{3} - 1}{G_{1}G_{2}} + \cdots
+\end{equation}
+
+The noise of each stage is divided by the total gain in front of it, so the first stage dominates. With thermal noise of \(- 174\) dBm/Hz at 290 K, the SNR at the detector for a received power \(P_{r}\) in a bandwidth \(B\) is
+\begin{equation}
+\mathrm{SNR}=P_{r}-(-174+10\log_{10}B+\mathrm{NF})\;\text{dB}
+\end{equation}
+
+As an example, consider a 20~MHz wide channel received by the three-stage chain of Table~VIII: a low-noise amplifier (LNA), a mixer and an IF amplifier. The cumulative noise figure was computed with (45) after each stage, and the same chain was also evaluated without the LNA.
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Noise budget of the example receiver (B = 20~MHz)}
+\label{tabVIII}
+\centering\scriptsize
+\begin{tabular}{@{}l>{\centering}p{.12\columnwidth}>{\centering}p{.12\columnwidth}>{\centering}p{.2\columnwidth}>{\centering\arraybackslash}p{.2\columnwidth}@{}}
+\hline\hline
+Stage & NF & Gain & Cumulative NF (with LNA) & Cumulative NF (without LNA) \\
+\hline
+LNA & 1.0~dB & 20~dB & 1.00~dB & -- \\
+Mixer & 8.0~dB & 10~dB & 1.18~dB & 8.00~dB \\
+IF amplifier & 10.0~dB & 30~dB & 1.21~dB & 8.58~dB \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+With the LNA the overall noise figure is 1.21~dB, only 0.21~dB above that of the LNA alone, because the 20~dB gain of the LNA divides the noise contribution of the mixer by 100. Without the LNA the mixer becomes the first stage and the noise figure rises to 8.58~dB. The noise floor in 20~MHz is \(- 174 + 73.0 = - 101.0\) dBm before the receiver noise is added. Fig.~21 shows the resulting Shannon capacity \(C = B\log_{2}(1 + \mathrm{SNR})\) as a function of the received power.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_receiver_capacity.png}
+\caption{Shannon capacity of a 20~MHz channel versus received power for the receiver of Table~VIII, with and without the LNA.}
+\label{fig21}
+\end{figure}
+
+At \(P_{r} = - 90\) dBm the receiver with the LNA has an SNR of 9.78~dB and a capacity of 67.9~Mbit/s, while without the LNA the SNR is 2.41~dB and the capacity drops to 29.1~Mbit/s, less than half. Equivalently, the two curves are shifted horizontally by 7.4~dB: the receiver without an LNA needs 7.4~dB more signal power, that is 5.5 times the transmitter power or about 2.3 times shorter range in free space, to deliver the same data rate. The example shows that the noise figure of the first stage directly sets the operating point on the bandwidth--power plane of Section~II-H, and why every sensitive receiver, from Wi-Fi front ends to the cryogenically cooled amplifiers of deep-space ground stations (Section~IV-C), places a low-noise, high-gain amplifier as close to the antenna as possible.
+
+\subsection{Component Tolerance Analysis of the Anti-Aliasing Filter}
+
+The filter of Section~III-B was designed with exact capacitor values such as 795.8~pF and 983.6~pF, while real capacitors are available only in standard series and with tolerances of typically $\pm$5~\%. For a unity-gain Sallen--Key stage, the natural frequency and the quality factor are \(\omega_{0} = 1/\sqrt{R_{1}R_{2}C_{1}C_{2}}\) and \(Q = \sqrt{R_{1}R_{2}C_{1}C_{2}}/\left( C_{2}\left( R_{1} + R_{2} \right) \right)\). Their sensitivities to each element are \cite{r23}
+\begin{equation}
+\mbox{\small$\displaystyle
+\begin{gathered}
+S_{x}^{\omega_{0}}=\frac{x}{\omega_{0}}\frac{\partial\omega_{0}}{\partial x}=-\frac{1}{2},\quad x\in\{R_{1},R_{2},C_{1},C_{2}\} \\
+S_{C_{1}}^{Q}=-S_{C_{2}}^{Q}=\frac{1}{2}
+\end{gathered}
+$}
+\end{equation}
+so a 5~\% error in one capacitor moves \(\omega_{0}\) of its stage by about 2.5~\%. Because the errors of different components are independent, their effects partly cancel, but the high-\(Q\) stage (\(Q = 1.618\)) is also sensitive to changes of \(Q\), which change the peaking near the band edge.
+
+To quantify this, the transfer function of the fifth-order filter (first-order section and two Sallen--Key stages, \(R = 10\) k$\Omega$) was evaluated in three ways: with the exact design values, with the nearest E24 capacitor values (820~pF, 1000~pF, 620~pF, 2700~pF and 240~pF), and in a Monte Carlo analysis of 1000 filters in which each E24 capacitor varied uniformly within $\pm$5~\% and each resistor within $\pm$1~\%. The results are shown in Fig.~22 and summarized in Table~IX.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_filter_tolerance.png}
+\caption{Monte Carlo tolerance analysis of the fifth-order anti-aliasing filter: (a) overall magnitude response; (b) detail of the band edge. Shaded area: envelope of 1000 runs.}
+\label{fig22}
+\end{figure}
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\caption{Effect of standard values and component tolerances on the fifth-order filter}
+\label{tabIX}
+\centering\scriptsize
+\begin{tabular}{@{}>{\raggedright}p{.21\columnwidth}>{\centering}p{.26\columnwidth}>{\centering}p{.18\columnwidth}>{\centering\arraybackslash}p{.2\columnwidth}@{}}
+\hline\hline
+Case & $-$3~dB frequency & Maximum passband gain & Attenuation at 28~kHz \\
+\hline
+Design values & 20.00~kHz & 0.00~dB & 14.76~dB \\
+E24 values (nominal) & 20.36~kHz & +0.25~dB & 14.74~dB \\
+Monte Carlo, 1000 runs & 19.45--21.24~kHz ($\sigma$ = 0.34~kHz) & up to +0.94~dB & 13.09--16.38~dB \\
+\hline\hline
+\end{tabular}
+\end{table}
+
+Rounding to E24 values alone moves the cut-off frequency by 1.8~\% and introduces a 0.25~dB peak in the passband, but leaves the attenuation at 28~kHz practically unchanged. With tolerances, the cut-off frequency spreads over 19.45--21.24~kHz with a standard deviation of 1.7~\%, and 95.7~\% of the filters remain within $\pm$5~\% of the 20~kHz target. The passband peaking reaches 0.94~dB in the worst case, caused mainly by changes of \(Q\) in the second Sallen--Key stage, and the attenuation at the alias band edge varies by $\pm$1.6~dB. For the 48~kHz demonstration of Section~III-B4 these variations are small compared with the shortfall discussed there, but for audio applications that require a flat passband to within $\pm$0.1~dB, 1~\% capacitors (C0G/NP0 type, which also have a low temperature coefficient) or a digital equalizer after the ADC would be needed. The analysis also supports the oversampling approach: when the analog filter only has to protect the band above 172~kHz, a 1--2~kHz shift of its cut-off frequency no longer matters, and the precise band edge is set by a digital filter whose coefficients have no tolerance.
+
+\subsection{Summary of Design Criteria}
+
+The analysis of this section leads to the following design procedure for a sampled-data front end:
+\begin{enumerate}
+\item Determine the signal bandwidth \(W\) and the required SNR or resolution \(N\) from the application.
+\item Choose the sampling rate \(f_{s} > 2W\). A higher rate widens the guard band and relaxes the analog filters, at the cost of a faster ADC and higher data rate \(R = Nf_{s}\).
+\item Specify the anti-aliasing filter: passband edge \(W\), stopband edge \(f_{s} - W\), and stopband attenuation comparable to the SQNR; then find the order from (34) and select an approximation from Table~V.
+\item Check the effect of standard component values and tolerances on the cut-off frequency and passband ripple, for example with a Monte Carlo analysis (Section~III-G).
+\item Dimension the S/H circuit: choose \(C_{H}\) to satisfy the kT/C noise and droop limits, then make the track time long enough according to (39), and specify the clock jitter from (40).
+\item Select an ADC architecture from Table~VII that meets the required \(N\) and \(f_{s}\).
+\item At the receiver, design the reconstruction filter and the sinc compensation, preferably combined with digital interpolation.
+\item Finally, check that the resulting bit rate is below the capacity of the transmission channel, \(Nf_{s} < B\log_{2}(1 + \mathrm{SNR})\), or provide source coding to reduce it.
+\item For a radio receiver, place a low-noise, high-gain amplifier first in the chain so that the overall noise figure, and with it the achievable capacity, is set by the first stage (Section~III-F).
+\end{enumerate}
+
+\section{Current Applications}
+
+The two theorems studied in this paper are not historical results; they are design tools used every day. This section shows how the Nyquist and Shannon limits shape a number of present-day systems. Table~X gives an overview.
+\begin{table*}[!t]
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{6pt}
+\caption{Bandwidth, sampling and capacity parameters of representative systems}
+\label{tabX}
+\centering\footnotesize
+\begin{tabular}{>{\raggedright}p{.2\textwidth}>{\raggedright}p{.19\textwidth}>{\raggedright}p{.25\textwidth}>{\raggedright\arraybackslash}p{.24\textwidth}}
+\hline\hline
+System & Bandwidth & Sampling / modulation & Role of the limits \\
+\hline
+Digital telephony (G.711 PCM) & 300--3400~Hz & 8~kHz, 8~bit $\rightarrow$ 64~kbit/s & Nyquist rate with a guard band \\
+Compact disc audio & 20~Hz--20~kHz & 44.1~kHz, 16~bit & Guard band of 4.1~kHz for the filter \\
+Professional / high-resolution audio & 20~kHz (and above) & 48, 96 or 192~kHz, 24~bit & Oversampling relaxes analog filters \\
+Voice-band modem (V.34) & $\approx$ 3.1~kHz & QAM, up to 33.6~kbit/s & Close to the Shannon capacity ($\approx$ 31~kbit/s at 30~dB; 33.6~kbit/s needs $\approx$ 32.6~dB) \\
+Wi-Fi (IEEE 802.11ax/be) & 20--160~MHz (320~MHz in 802.11be) & OFDM, up to 1024-QAM (4096-QAM in 802.11be) & Adaptive modulation follows Shannon curve \\
+5G New Radio & up to 100~MHz (FR1), 400~MHz (FR2) & OFDM, up to 256-QAM, LDPC and polar codes & Coding within about 1~dB of capacity \\
+Satellite TV (DVB-S2) & $\approx$ 36~MHz transponder & QPSK--32APSK, LDPC + BCH & Power-limited link, near-capacity coding \\
+Deep-space links & Narrow, very low SNR & BPSK with turbo / LDPC codes & Operation within about 1~dB of the Shannon limit \\
+\hline\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Telephony and Digital Audio}
+
+The public telephone network was the first large-scale application of the sampling theorem. Speech is band-limited to about 3.4~kHz and sampled at 8~kHz, i.e.~at 1.18 times its Nyquist rate, so the anti-aliasing filter has a guard band from 3.4 to 4.6~kHz. Each sample is coded with 8~bits using logarithmic (\(\mu\)-law or A-law) companding, which gives the 64~kbit/s channel of ITU-T G.711, the basic building block of the digital telephone hierarchy. Time-division multiplexing of these channels (24 channels in T1, 30 channels in E1) depends directly on the fixed, Nyquist-determined sample rate.
+
+Digital audio follows the same principle with a wider band. The CD standard samples at 44.1~kHz, providing a 20~kHz audio band with a 4.1~kHz guard band, and quantizes with 16~bits, giving a theoretical dynamic range of about 98~dB from (42). Professional studios use 48~kHz, and high-resolution formats use 96 or 192~kHz. The higher rates are useful less because people hear above 20~kHz than because they widen the guard band, which allows gentle, phase-friendly anti-aliasing filters, as quantified in Section~III-B. Modern audio converters are almost exclusively of the sigma-delta type, combining heavy oversampling with digital decimation filters.
+
+\subsection{Mobile Communication and Wi-Fi}
+
+Wi-Fi and cellular networks apply the Shannon--Hartley law in real time. Both use orthogonal frequency-division multiplexing (OFDM), which divides a wide channel into hundreds or thousands of narrow subcarriers. Each subcarrier sees an almost flat channel and can be treated as a separate AWGN channel with its own SNR, so (25) can be applied subcarrier by subcarrier. The receiver measures the SNR continuously and reports it to the transmitter, which then chooses a \emph{modulation and coding scheme} (MCS) from a table: BPSK or QPSK with a low code rate when the SNR is poor, and 256-QAM or 1024-QAM with a high code rate when the user is close to the access point. Fig.~23 illustrates such an adaptive ladder. The thresholds in the figure are illustrative values computed from the uncoded error probability of each constellation minus an assumed coding gain; they are not taken from a particular standard. The staircase follows the shape of the Shannon curve at a distance of about 6.5--10~dB. This distance is large because the assumed coding gains are modest (3--5~dB); with modern LDPC codes the steps move much closer to the curve, to within about 1--2~dB (Section~II-J).
+\begin{figure}[!t]
+\centering
+\includegraphics[width=1\columnwidth]{fig_adaptive.png}
+\caption{Illustrative adaptive modulation and coding ladder compared with the Shannon bound.}
+\label{fig23}
+\end{figure}
+
+Bandwidth is the other lever. Wi-Fi generations have widened the channel from 20~MHz in 802.11a/g to 160~MHz in 802.11ac/ax and 320~MHz in 802.11be (Wi-Fi 7), and 5G New Radio supports carriers of up to 100~MHz below 7.125~GHz (FR1) and 400~MHz in the millimetre-wave bands (FR2) \cite{r21}. According to (25), at high SNR doubling the bandwidth doubles the capacity, whereas doubling the power adds only one bit/s/Hz, which is why operators pursue new spectrum so actively. Multiple-input multiple-output (MIMO) antenna systems extend the Shannon formula further: with \(N_{t}\) transmit and \(N_{r}\) receive antennas in a rich scattering environment, the capacity grows approximately as \(\min\left( N_{t},N_{r} \right)\, B\log_{2}(1 + \mathrm{SNR})\), because the channel provides several parallel spatial streams in the same bandwidth \cite{r19}.
+
+In 5G the channel codes themselves are a direct product of information theory. The data channels use LDPC codes and the control channels use polar codes \cite{r12,r21}, both of which operate within about 1~dB of the Shannon limit at the block lengths used in practice. A mobile phone therefore contains, in its baseband processor, the practical realization of Shannon's 1948 existence proof.
+
+\subsection{Satellite and Deep-Space Communication}
+
+Satellite and deep-space links are the classical power-limited channels. The received power falls with the square of the distance, the transmitter power is limited by the solar panels, and the bandwidth is comparatively plentiful. According to Section~II-H such links should operate on the left side of the bandwidth-efficiency plane: low spectral efficiency, strong coding and the lowest possible \(E_{b}/N_{0}\). The DVB-S2 standard for satellite television uses concatenated LDPC and BCH codes with modulation from QPSK to 32APSK and code rates from 1/4 to 9/10, operating within roughly 1~dB of the Shannon limit, and adapts the scheme to the weather conditions along the link. Deep-space missions use low-rate turbo and LDPC codes standardized by the Consultative Committee for Space Data Systems (CCSDS), which allow reliable communication at \(E_{b}/N_{0}\) values below 1~dB, within about 1~dB of the Shannon limit for their code rate and not far from the absolute limit of \(- 1.59\) dB. Every decibel saved in this way can be traded for a smaller antenna, a lower transmitter power or a higher data rate from billions of kilometres away.
+
+\subsection{Software-Defined Radio and Band-pass Sampling}
+
+In a software-defined radio (SDR) the analog part of the receiver is reduced to an RF amplifier, a filter and a fast ADC, and the demodulation is done in software. Band-pass sampling, described by (12), allows such receivers to digitize an intermediate-frequency signal directly at a rate set by its bandwidth rather than by its carrier frequency. A 20~MHz wide signal at an intermediate frequency of 70~MHz, for example, can be sampled at about 56~MHz instead of more than 160~MHz. The price is a much stricter requirement on the S/H circuit, whose aperture jitter must satisfy (40) at the carrier frequency rather than at the signal bandwidth, and on the band-pass anti-aliasing filter.
+
+\subsection{Wired Broadband: DSL and Cable}
+
+Digital subscriber line (DSL) technology transmits megabits per second over telephone copper pairs that were designed for 3.4~kHz voice. It does so by using a much wider band, up to 1.1~MHz in ADSL, 2.2~MHz in ADSL2+ and tens of megahertz in VDSL2, and by dividing it into many subcarriers with discrete multitone (DMT) modulation. Because the attenuation of the copper pair increases with frequency, each subcarrier has a different SNR, and the modem assigns more bits to the good subcarriers and fewer to the poor ones. This \emph{bit loading} is a practical form of the information-theoretic \emph{water-filling} solution, which distributes the power over parallel channels so as to maximize the total capacity \(\sum_{k}^{}B_{k}\log_{2}\left( 1 + {\mathrm{SNR}}_{k} \right)\) \cite{r18}. Cable modems based on DOCSIS 3.1 use the same principles with OFDM and LDPC coding over coaxial cable.
+
+\section{Conclusion and Discussion}
+
+This paper studied the two fundamental limits that bandwidth and noise impose on communication systems, and the circuits that allow practical systems to approach them.
+
+The first limit is the Nyquist sampling theorem. A signal band-limited to \(W\) hertz is fully described by samples taken at a rate of at least \(2W\), because sampling replicates the spectrum at multiples of \(f_{s}\) and the replicas do not overlap as long as \(f_{s} \geq 2W\). When this condition is violated, components above \(f_{s}/2\) fold back into the baseband and cannot be removed afterwards. The simulations confirmed both sides of this statement: a 3~Hz band-limited signal sampled at 8~Hz was reconstructed by sinc interpolation with a maximum error of \(6.9 \times 10^{- 4}\), while tones at 3, 7 and 13~kHz sampled at 10~kHz all produced an identical spectral line at 3~kHz. The dual of the sampling theorem, Nyquist's signalling criterion, states that a channel of bandwidth \(B\) carries at most \(2B\) symbols per second without intersymbol interference; raised-cosine pulses approach this limit with an excess bandwidth set by the roll-off factor.
+
+The second limit is Shannon's channel capacity. Starting from the definitions of entropy and mutual information, and combining them with the \(2B\) samples per second given by the sampling theorem, the capacity of the band-limited AWGN channel was derived as \(C = B\log_{2}(1 + \mathrm{SNR})\). The formula expresses the bandwidth--power trade-off quantitatively. At high SNR capacity grows linearly with bandwidth but only logarithmically with power, so bandwidth is the more valuable resource; at low SNR the opposite holds, and with unlimited bandwidth the capacity saturates at \(1.44\, S/N_{0}\). Expressed per bit, no system can operate reliably below \(E_{b}/N_{0} = - 1.59\) dB. The Monte Carlo simulation of BPSK, QPSK and 16-QAM reproduced the theoretical error rates and showed that uncoded modulation needs about 7.7--9.6~dB more energy per bit than the Shannon limit at \(P_{b} = 10^{- 5}\). This gap explains the importance of modern error-correcting codes, which recover most of it.
+
+On the circuit side, the analysis showed that every element of the sampling chain must be designed with these limits in mind. A fifth-order Butterworth anti-aliasing filter built from Sallen--Key stages was designed with closed-form equations and verified in ngspice: its cut-off frequency was within 0.01~\% of the 20~kHz target, its attenuation matched the ideal Butterworth response to within 0.1~dB, and it reduced an aliased 30~kHz interferer by 17.8~dB. At the 28~kHz edge of the alias band it provides 14.8~dB of attenuation, against 6.9~dB for a second-order design. The sample-and-hold simulation reproduced the expected staircase output for an oversampled input and demonstrated, at circuit level, that an undersampled 19~kHz tone produces held samples that trace a 1~kHz alias. The quantization simulation confirmed the \(6.02N + 1.76\) dB law that links ADC resolution to signal quality. The order calculation of Section~III-B also showed why practical converters rely on oversampling: the attenuation required by a 16-bit converter at 48~kHz would need a 34th-order analog filter, but only a 6th-order filter at four times that rate.
+
+The additional studies refine these results. The mutual-information analysis showed that of the 7.7--9.6~dB gap between uncoded modulation and capacity, only 0.2--1.4~dB is caused by the discrete QAM constellation, so the remainder can be recovered by channel coding. The oversampling simulation confirmed the 3~dB per octave gain of plain oversampling and the 9~dB per octave gain of a first-order sigma-delta modulator, which reached 76.9~dB with a single-bit quantizer at OSR = 512. It also clarifies the 17.8~dB alias reduction obtained at 48~kHz: this verifies the filter but is far from the about 98~dB needed by a 16-bit converter, which is reached in practice by oversampling (93.4~dB at the alias edge for 192~kHz) and digital decimation. The receiver example showed, through the Friis formula, that the first stage sets the noise figure (1.2~dB with an LNA, 8.6~dB without) and thus the capacity (67.9 versus 29.1~Mbit/s at $-$90~dBm in 20~MHz). Finally, the Monte Carlo tolerance analysis showed that standard 5~\% capacitors keep 95.7~\% of the filters within $\pm$5~\% of the target cut-off frequency, but produce up to 0.94~dB of passband peaking.
+
+Several limitations of this study should be noted. The Shannon--Hartley law applies to an ideal AWGN channel with Gaussian inputs and unlimited coding delay. Real channels exhibit fading, interference and non-linearity, practical constellations are discrete rather than Gaussian (which costs up to about 1.5~dB, Section~II-J), and finite block lengths and decoding complexity keep real systems a fraction of a decibel to a few decibels away from capacity. In the circuit simulations the op-amps were represented by a simple single-pole model, and the switch by an ideal resistive element, so effects such as slew-rate limiting and charge injection were not included, and component tolerances were studied only on the transfer-function level (Section~III-G). A natural extension of this work would be to build the filter and S/H circuit on a breadboard, measure their responses with a signal generator and spectrum analyser, and add channel coding to the Monte Carlo simulation to observe how an LDPC or convolutional code narrows the gap to the Shannon limit.
+
+More than seventy-five years after Shannon's paper, the limits it established remain the reference point of communication engineering. Telephone networks, digital audio, Wi-Fi, 5G and deep-space links all operate within the boundaries described in this paper, and the steady progress of these systems can be read as a progression toward the Nyquist and Shannon limits rather than beyond them.
+
+\begin{thebibliography}{26}
+\bibitem{r1}
+W. Tomasi, \emph{Electronic Communications Systems: Fundamentals Through Advanced}, 5th ed.~Upper Saddle River, NJ, USA: Prentice Hall, 2004.
+\bibitem{r2}
+C. E. Shannon, ``A mathematical theory of communication,'' \emph{Bell Syst. Tech. J.}, vol.~27, no. 3, pp.~379--423, Jul.~1948; no. 4, pp.~623--656, Oct.~1948.
+\bibitem{r3}
+S. Haykin and M. Moher, \emph{Communication Systems}, 5th ed.~Hoboken, NJ, USA: Wiley, 2009.
+\bibitem{r4}
+C. E. Shannon, ``Communication in the presence of noise,'' \emph{Proc. IRE}, vol.~37, no. 1, pp.~10--21, Jan.~1949.
+\bibitem{r5}
+H. Nyquist, ``Certain topics in telegraph transmission theory,'' \emph{Trans. Amer. Inst. Elect. Eng.}, vol.~47, no. 2, pp.~617--644, Apr.~1928.
+\bibitem{r6}
+R. V. L. Hartley, ``Transmission of information,'' \emph{Bell Syst. Tech. J.}, vol.~7, no. 3, pp.~535--563, Jul.~1928.
+\bibitem{r7}
+M. Unser, ``Sampling---50 years after Shannon,'' \emph{Proc. IEEE}, vol.~88, no. 4, pp.~569--587, Apr.~2000.
+\bibitem{r8}
+A. J. Jerri, ``The Shannon sampling theorem---Its various extensions and applications: A tutorial review,'' \emph{Proc. IEEE}, vol.~65, no. 11, pp.~1565--1596, Nov.~1977.
+\bibitem{r9}
+C. Berrou, A. Glavieux, and P. Thitimajshima, ``Near Shannon limit error-correcting coding and decoding: Turbo-codes,'' in \emph{Proc. IEEE Int. Conf. Commun. (ICC)}, Geneva, Switzerland, 1993, pp.~1064--1070.
+\bibitem{r10}
+R. G. Gallager, ``Low-density parity-check codes,'' \emph{IRE Trans. Inf. Theory}, vol.~8, no. 1, pp.~21--28, Jan.~1962.
+\bibitem{r11}
+D. J. C. MacKay and R. M. Neal, ``Near Shannon limit performance of low density parity check codes,'' \emph{Electron. Lett.}, vol.~32, no. 18, pp.~1645--1646, Aug.~1996.
+\bibitem{r12}
+E. Arıkan, ``Channel polarization: A method for constructing capacity-achieving codes for symmetric binary-input memoryless channels,'' \emph{IEEE Trans. Inf. Theory}, vol.~55, no. 7, pp.~3051--3073, Jul.~2009.
+\bibitem{r13}
+B. P. Lathi and Z. Ding, \emph{Modern Digital and Analog Communication Systems}, 4th ed.~New York, NY, USA: Oxford Univ. Press, 2009.
+\bibitem{r14}
+J. G. Proakis and M. Salehi, \emph{Digital Communications}, 5th ed.~New York, NY, USA: McGraw-Hill, 2008.
+\bibitem{r15}
+B. Sklar, \emph{Digital Communications: Fundamentals and Applications}, 2nd ed.~Upper Saddle River, NJ, USA: Prentice Hall, 2001.
+\bibitem{r16}
+A. V. Oppenheim and R. W. Schafer, \emph{Discrete-Time Signal Processing}, 3rd ed.~Upper Saddle River, NJ, USA: Pearson, 2010.
+\bibitem{r17}
+W. Kester, Ed., \emph{Data Conversion Handbook}. Burlington, MA, USA: Newnes/Analog Devices, 2005.
+\bibitem{r18}
+T. M. Cover and J. A. Thomas, \emph{Elements of Information Theory}, 2nd ed.~Hoboken, NJ, USA: Wiley, 2006.
+\bibitem{r19}
+D. Tse and P. Viswanath, \emph{Fundamentals of Wireless Communication}. Cambridge, U.K.: Cambridge Univ. Press, 2005.
+\bibitem{r20}
+G. D. Forney and L.-F. Wei, ``Multidimensional constellations---Part I: Introduction, figures of merit, and generalized cross constellations,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 7, no. 6, pp. 877--892, Aug. 1989.
+\bibitem{r21}
+E. Dahlman, S. Parkvall, and J. Sköld, \emph{5G NR: The Next Generation Wireless Access Technology}. London, U.K.: Academic Press, 2018.
+\bibitem{r22}
+H. Vogt, G. Atkinson, and P. Nenzi, \emph{Ngspice User's Manual}, Version 42, 2023. {[}Online{]}. Available: https://ngspice.sourceforge.io/docs.html
+\bibitem{r23}
+R. Schaumann and M. E. Van Valkenburg, \emph{Design of Analog Filters}. New York, NY, USA: Oxford Univ. Press, 2001.
+\bibitem{r24}
+R. H. Walden, ``Analog-to-digital converter survey and analysis,'' \emph{IEEE J. Sel. Areas Commun.}, vol.~17, no. 4, pp.~539--550, Apr.~1999.
+\bibitem{r25}
+R. Schreier and G. C. Temes, \emph{Understanding Delta-Sigma Data Converters}. Piscataway, NJ, USA: IEEE Press/Wiley, 2005.
+\bibitem{r26}
+H. T. Friis, ``Noise figures of radio receivers,'' \emph{Proc. IRE}, vol. 32, no. 7, pp. 419--422, Jul. 1944.
+\end{thebibliography}
+\clearpage\onecolumn\linespread{1}\selectfont
+\section*{Appendix A: Python Simulation Code}
+\addcontentsline{toc}{section}{Appendix A: Python Simulation Code}
+The scripts use Python~3 with NumPy, SciPy and Matplotlib. The first script reads the ngspice output files produced by the netlists of Appendix~B (folders: \texttt{python/}, \texttt{spice/}, \texttt{figs/}).
+
+\noindent\textbf{A.1 Main script (make\_figures.py)}
+\lstinputlisting{code/make_figures.py}
+\noindent\textbf{A.2 Mutual information, oversampling, receiver noise and tolerance studies (extra\_studies.py)}
+\lstinputlisting{code/extra_studies.py}
+\section*{Appendix B: ngspice Netlists}
+\addcontentsline{toc}{section}{Appendix B: ngspice Netlists}
+The netlists were run in batch mode with ngspice~42 (\texttt{ngspice -b file.cir}).
+
+\noindent\textbf{B.1 Anti-aliasing filter, AC analysis (aaf5.cir)}
+\lstinputlisting{code/aaf5.cir}
+\noindent\textbf{B.2 Anti-aliasing filter, transient analysis (aaf5\_tran.cir)}
+\lstinputlisting{code/aaf5_tran.cir}
+\noindent\textbf{B.3 Sample-and-hold circuit (sh.cir)}
+\lstinputlisting{code/sh.cir}
+\section*{Appendix C: Schematic Drawing Code}
+\addcontentsline{toc}{section}{Appendix C: Schematic Drawing Code}
+The circuit diagrams of Figs.~14 and~17 were drawn with the Python package schemdraw (draw\_schematics.py).
+\lstinputlisting{code/draw_schematics.py}
+
+\end{document}

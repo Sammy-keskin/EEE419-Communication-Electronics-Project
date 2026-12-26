@@ -1,0 +1,40 @@
+* 5th-order Butterworth anti-aliasing LPF, fc = 20 kHz (1st-order RC + two unity-gain Sallen-Key stages)
+.subckt opamp inp inn out
+* single-pole op-amp macromodel: A0 = 1e5, GBW = 10 MHz
+E1 n1 0 inp inn 1e5
+R1 n1 n2 1k
+C1 n2 0 1.5915u
+E2 out 0 n2 0 1
+.ends
+VIN in 0 DC 0 AC 1 SIN(0 0.5 1k) 
+* the transient source is replaced below via alter in control
+R0 in a 10k
+C0 a 0 795.8p
+X0 a b b opamp
+* stage 2: Q = 0.618
+R21 b c 10k
+R22 c d 10k
+C21 c e 983.6p
+C22 d 0 643.8p
+X2 d e e opamp
+* stage 3: Q = 1.618
+R31 e f 10k
+R32 f g 10k
+C31 f out 2575p
+C32 g 0 245.9p
+X3 g out out opamp
+* reference: 2nd-order Butterworth (Q=0.707), same fc
+R41 in h 10k
+R42 h k 10k
+C41 h out2 1125.4p
+C42 k 0 562.7p
+X4 k out2 out2 opamp
+.control
+ac dec 200 100 1meg
+wrdata aaf_ac.txt vdb(out) vdb(out2) vp(out)
+meas ac f3db WHEN vdb(out)=-3.0103
+meas ac a28k FIND vdb(out) AT=28k
+meas ac a28k_2 FIND vdb(out2) AT=28k
+meas ac a40k FIND vdb(out) AT=40k
+.endc
+.end

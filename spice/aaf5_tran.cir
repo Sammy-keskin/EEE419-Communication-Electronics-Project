@@ -1,0 +1,28 @@
+* 5th-order Butterworth AAF, transient: 1 kHz wanted tone + 30 kHz out-of-band tone
+.subckt opamp inp inn out
+E1 n1 0 inp inn 1e5
+R1 n1 n2 1k
+C1 n2 0 1.5915u
+E2 out 0 n2 0 1
+.ends
+V1 s1 0 SIN(0 0.5 1k)
+V2 in s1 SIN(0 0.3 30k)
+R0 in a 10k
+C0 a 0 795.8p
+X0 a b b opamp
+R21 b c 10k
+R22 c d 10k
+C21 c e 983.6p
+C22 d 0 643.8p
+X2 d e e opamp
+R31 e f 10k
+R32 f g 10k
+C31 f out 2575p
+C32 g 0 245.9p
+X3 g out out opamp
+.control
+tran 0.5u 4m
+linearize
+wrdata aaf_tran.txt v(in) v(out)
+.endc
+.end
