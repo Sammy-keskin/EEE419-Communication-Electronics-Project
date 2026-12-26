@@ -1,14 +1,10 @@
 # EEE419 Communication Electronics — Term Project (Topic 6)
 
-![University](https://shields.io)
-![Python](https://shields.io)
-![SPICE](https://shields.io)
-
 Simulation code and circuit netlists for the **EEE419 Communication Electronics** end-of-term project (Topic 6) at **Gazi University** *(December 2026)*.
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 | Folder | Description |
 | :--- | :--- |
@@ -18,16 +14,16 @@ Simulation code and circuit netlists for the **EEE419 Communication Electronics*
 
 ---
 
-## ⚙️ Prerequisites
+## Prerequisites
 
 * **Python 3**
 * **ngspice 42**
 
 ---
 
-## 🚀 How to Run
+## How to Run
 
-> **⚠️ Important:** Run the SPICE netlists first, as `make_figures.py` depends on their output files.
+> **Important:** Run the SPICE netlists first, as `make_figures.py` depends on their output files.
 
 ### 1. Install Python Dependencies
 ```bash
